@@ -457,25 +457,61 @@
         </aside>
       </section>
 
-      <!-- ============================ LEARN (VIDEOS, TIPS & TRICKS) ============================ -->
+      <!-- ============================ LEARN (VIDEOS, STRATEGIES, REAL GAMES & AI CHAT) ============================ -->
       <section class="view view-page" id="view-learn">
-        <div class="page-inner">
-          <div class="page-head">
+        <div class="learn-shell">
+          <div class="learn-main">
+            <div class="page-head">
+              <div>
+                <h1>Videos, Strategies &amp; Real Games</h1>
+                <p class="muted">22 curated lessons, 8 iconic real-life chess games, and 16 core fundamentals &amp; strategies — with an AI coach right on the side.</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>Video Lessons</h3><span class="muted small">22 curated videos</span></div>
+              <div class="learn-cats" id="lCats"></div>
+              <div class="vid-grid" id="lGrid"></div>
+            </div>
+
             <div>
-              <h1>Videos, Tips &amp; Tricks</h1>
-              <p class="muted">Curated lessons from top chess coaches &amp; Grandmasters to sharpen your openings, tactics, and endgames.</p>
+              <h2 class="section-subhead">Famous Real-Life Chess Games</h2>
+              <p class="muted small" style="margin:-6px 0 12px">Click <b>Analyze →</b> to study any historic game in the studio with Stockfish 19 &amp; the What-If board, or <b>Ask AI</b> for an instant breakdown.</p>
+              <div class="fg-grid" id="lFamousGames"></div>
+            </div>
+
+            <div>
+              <h2 class="section-subhead">Core Strategies &amp; Fundamentals</h2>
+              <div class="tips-grid" id="lTips"></div>
             </div>
           </div>
 
-          <div class="card">
-            <div class="learn-cats" id="lCats"></div>
-            <div class="vid-grid" id="lGrid"></div>
-          </div>
-
-          <div>
-            <h2 class="section-subhead">Essential Rules of Thumb</h2>
-            <div class="tips-grid" id="lTips"></div>
-          </div>
+          <aside class="learn-chat-col" aria-label="AI Game Guide Chatbot">
+            <div class="card learn-chat-card" id="lChatCard">
+              <div class="coach-header">
+                <div class="coach-avatar">AI</div>
+                <div class="coach-hdr-meta">
+                  <div class="coach-title">AI Game Guide</div>
+                  <div class="coach-sub">Explains games &amp; strategies</div>
+                </div>
+              </div>
+              <div class="coach-messages learn-msgs" id="lChatMsgs">
+                <div class="cmsg bot">Hi! Ask me to explain any famous game (like <b>The Opera Game</b> or <b>Game of the Century</b>), opening rules, middlegame strategy, or endgame fundamentals.</div>
+              </div>
+              <div class="coach-chips" id="lChatChips">
+                <button type="button" data-lq="Explain The Opera Game">Opera Game</button>
+                <button type="button" data-lq="Explain The Immortal Game">Immortal Game</button>
+                <button type="button" data-lq="Explain Game of the Century">Game of the Century</button>
+                <button type="button" data-lq="How do I stop blundering?">Stop blundering</button>
+                <button type="button" data-lq="How do I make a middlegame plan?">Make a plan</button>
+                <button type="button" data-lq="Top endgame fundamentals?">Endgame rules</button>
+              </div>
+              <form id="lChatForm" class="coach-form">
+                <input id="lChatInput" placeholder="Ask about a game or strategy…" maxlength="220" autocomplete="off" />
+                <button type="submit" class="primary mini-btn">Ask</button>
+              </form>
+            </div>
+          </aside>
         </div>
       </section>
 

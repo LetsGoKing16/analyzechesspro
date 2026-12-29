@@ -53,8 +53,16 @@ function applyBoardTheme(themeId) {
 }
 applyBoardTheme(store.get('boardTheme', 'green'));
 
-const learn = new Learn();
-const analysis = new Analysis({
+let analysis;
+const learn = new Learn({
+  onAnalyzeGame(pgn, headers) {
+    $('#aImport').value = pgn;
+    analysis.importText(pgn);
+    if (headers && headers.White) analysis.headers = { ...analysis.headers, ...headers };
+    showTab('analyze');
+  },
+});
+analysis = new Analysis({
   onPhaseChange(phase) { learn.renderCoachStrip(phase); },
 });
 const uscf = new Uscf();

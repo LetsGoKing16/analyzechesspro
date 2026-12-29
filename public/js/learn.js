@@ -1,22 +1,23 @@
-// Videos, Tips & Tricks hub + compact Analyze studio learning strip + in-app video modal.
-import { VIDEOS, TIPS, CATEGORIES, ytThumb, ytUrl, ytEmbed } from './videos.js';
+// Learn Hub: 22 verified YouTube videos, 8 Historic Real-Life Games, 16 Strategy & Fundamental cards,
+// contextual Analyze studio strip, in-app Video modal, AND side AI Game Guide Chatbot.
+import { VIDEOS, TIPS, FAMOUS_GAMES, CATEGORIES, ytThumb, ytUrl, ytEmbed, answerLearnQuestion } from './videos.js';
+import { SAMPLE_GAMES } from './openings.js';
 import { $, esc } from './util.js';
 
 export class Learn {
-  constructor() {
+  constructor({ onAnalyzeGame } = {}) {
+    this.onAnalyzeGame = onAnalyzeGame || (() => {});
     this.activeCat = 'All';
     this.renderLearnHub();
     this.renderCoachStrip('Opening');
     this.bindVideoDialog();
+    this.bindLearnChat();
   }
 
   bindVideoDialog() {
     const dlg = $('#videoDialog');
     if (!dlg) return;
-    dlg.addEventListener('close', () => {
-      // Stop playback when closed
-      $('#vidFrameWrap').innerHTML = '';
-    });
+    dlg.addEventListener('close', () => { $('#vidFrameWrap').innerHTML = ''; });
   }
 
   openVideo(id) {
@@ -30,10 +31,49 @@ export class Learn {
     $('#videoDialog').showModal();
   }
 
+  formatMd(text) {
+    return esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/`([^`]+)`/g, '<code class="chat-code">$1</code>')
+      .replace(/\n/g, '<br>');
+  }
+
+  bindLearnChat() {
+    const form = $('#lChatForm');
+    const chips = $('#lChatChips');
+    if (form) {
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const inp = $('#lChatInput');
+        const q = inp.value.trim();
+        if (!q) return;
+        inp.value = '';
+        this.askLearnBot(q);
+      };
+    }
+    if (chips) {
+      chips.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-lq]');
+        if (b) this.askLearnBot(b.dataset.lq);
+      });
+    }
+  }
+
+  askLearnBot(question) {
+    const msgs = $('#lChatMsgs');
+    if (!msgs) return;
+    msgs.insertAdjacentHTML('beforeend', `<div class="cmsg user">${esc(question)}</div>`);
+    const reply = answerLearnQuestion(question);
+    msgs.insertAdjacentHTML('beforeend', `<div class="cmsg bot">${this.formatMd(reply)}</div>`);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
   renderLearnHub() {
     const catsEl = $('#lCats');
     const gridEl = $('#lGrid');
     const tipsEl = $('#lTips');
+    const gamesEl = $('#lFamousGames');
     if (!catsEl || !gridEl || !tipsEl) return;
 
     catsEl.innerHTML = CATEGORIES.map((c) => `<button type="button" class="pill-btn ${c === this.activeCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
@@ -45,6 +85,38 @@ export class Learn {
       this.renderVideoCards();
     };
     this.renderVideoCards();
+
+    if (gamesEl) {
+      gamesEl.innerHTML = FAMOUS_GAMES.map((g) => `
+        <article class="fg-card">
+          <div class="fg-top">
+            <span class="eco-code">${esc(g.year)}</span>
+            <span class="muted small">${esc(g.result)}</span>
+          </div>
+          <h3>${esc(g.title)}</h3>
+          <div class="fg-players">${esc(g.players)}</div>
+          <div class="fg-opening">${esc(g.opening)}</div>
+          <p class="fg-summary">${esc(g.summary)}</p>
+          <div class="fg-lesson"><b>Lesson:</b> ${esc(g.lesson)}</div>
+          <div class="fg-actions">
+            <button type="button" class="primary mini-btn" data-analyze-game="${esc(g.id)}">Analyze →</button>
+            <button type="button" class="mini-btn" data-ask-game="${esc(g.title)}">Ask AI</button>
+          </div>
+        </article>`).join('');
+      gamesEl.onclick = (e) => {
+        const ask = e.target.closest('[data-ask-game]');
+        if (ask) {
+          this.askLearnBot(`Explain ${ask.dataset.askGame}`);
+          $('#lChatCard')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          return;
+        }
+        const open = e.target.closest('[data-analyze-game]');
+        if (open) {
+          const sample = SAMPLE_GAMES.find((s) => s.id === open.dataset.analyzeGame);
+          if (sample) this.onAnalyzeGame(sample.pgn, {});
+        }
+      };
+    }
 
     tipsEl.innerHTML = TIPS.map((t) => `
       <div class="tip-card">
@@ -81,11 +153,10 @@ export class Learn {
       </button>`).join('');
   }
 
-  /** Render the sleek compact Videos, Tips & Tricks strip inside the Analyze Studio. */
   renderCoachStrip(hintCat = 'Openings') {
     const el = $('#aTipsStrip');
     if (!el) return;
-    const catMap = { Opening: 'Openings', Middlegame: 'Tactics', Endgame: 'Endgames' };
+    const catMap = { Opening: 'Openings', Middlegame: 'Strategies', Endgame: 'Endgames' };
     const preferred = catMap[hintCat] || hintCat;
     const picks = [
       ...VIDEOS.filter((v) => v.category === preferred),
