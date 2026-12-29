@@ -1,4 +1,4 @@
-// Chess Lab server: static files, online multiplayer (WebSocket) and a US Chess data proxy.
+// AnalyzeChessPro server: static files, online multiplayer (WebSocket) and a US Chess data proxy.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -15,7 +15,7 @@ const USERS_FILE = path.join(DATA_DIR, 'users.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
 const ANALYSES_FILE = path.join(DATA_DIR, 'analyses.json');
 const GAMES_FILE = path.join(DATA_DIR, 'games.json');
-const SESSION_COOKIE = 'chesslab_session';
+const SESSION_COOKIE = 'analyzechesspro_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------- Plan Tiers & Review Stages
@@ -463,7 +463,7 @@ const CACHE_MS = 5 * 60 * 1000;
 async function cachedFetch(url, type = 'json') {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.t < CACHE_MS) return hit.data;
-  const res = await fetch(url, { headers: { 'User-Agent': 'ChessLab/1.0', Accept: type === 'json' ? 'application/json' : 'text/html' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'AnalyzeChessPro/1.0', Accept: type === 'json' ? 'application/json' : 'text/html' } });
   if (res.status === 404) { const e = new Error('Not found'); e.status = 404; throw e; }
   if (!res.ok) { const e = new Error(`US Chess returned ${res.status}`); e.status = 502; throw e; }
   const data = type === 'json' ? await res.json() : await res.text();
@@ -838,7 +838,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, HOST, () => console.log(`Chess Lab running at http://localhost:${PORT} (bound ${HOST}:${PORT})`));
+server.listen(PORT, HOST, () => console.log(`AnalyzeChessPro running at http://localhost:${PORT} (bound ${HOST}:${PORT})`));
 
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {

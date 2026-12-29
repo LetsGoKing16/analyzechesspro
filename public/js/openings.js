@@ -208,7 +208,7 @@ export const SAMPLE_GAMES = [
     players: 'Italian Game · Fried Liver Attack',
     tag: 'Tactics · 11 moves',
     pgn: `[Event "Tactical Study"]
-[Site "Chess Lab"]
+[Site "AnalyzeChessPro"]
 [Date "2026.01.01"]
 [White "Attacker"]
 [Black "Defender"]

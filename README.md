@@ -1,4 +1,4 @@
-# Chess Lab
+# AnalyzeChessPro
 
 An official-grade chess web app featuring **Stockfish 19 AI analysis**, an interactive **AI Coach & second "What If" demonstration board**, **online multiplayer**, **curated video lessons & tips**, **private user accounts with saved analyses**, and **live US Chess Federation (USCF) ratings & tournament lookup**.
 
@@ -19,17 +19,17 @@ npm start
 Open `http://localhost:3000`.
 
 ## Deploy Publicly (24/7)
-Chess Lab uses **WebSockets** for live multiplayer and a Node.js backend, so deploy it on any persistent Node host:
+AnalyzeChessPro uses **WebSockets** for live multiplayer and a Node.js backend, so deploy it on any persistent Node host:
 
 ### Option 1: Render.com (`render.yaml` included)
 1. Push this repo to GitHub.
 2. Go to [render.com](https://render.com) → **New +** → **Blueprint** → select the repo.
-3. Render reads `render.yaml` and gives you a live HTTPS URL (e.g. `https://chess-lab.onrender.com`).
+3. Render reads `render.yaml` and gives you a live HTTPS URL (`https://analyzechesspro.onrender.com`).
    *(Tip: attach a Render Persistent Disk mounted at `/data` and set `DATA_DIR=/data` so user accounts & saved games persist across redeploys.)*
 
 ### Option 2: Railway / Fly.io / Docker
 A production `Dockerfile` is included:
 ```bash
-docker build -t chess-lab .
-docker run -p 3000:3000 -v chesslab-data:/app/data chess-lab
+docker build -t analyzechesspro .
+docker run -p 3000:3000 -v analyzechesspro-data:/app/data analyzechesspro
 ```

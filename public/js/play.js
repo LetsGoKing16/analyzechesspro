@@ -141,7 +141,7 @@ export class Play {
 
   headers() {
     const names = this.names();
-    return { White: names.w, Black: names.b, Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), Event: 'Chess Lab game' };
+    return { White: names.w, Black: names.b, Date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'), Event: 'AnalyzeChessPro game' };
   }
 
   names() {

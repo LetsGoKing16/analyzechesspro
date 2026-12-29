@@ -126,7 +126,7 @@ function setGateMode(mode) {
   $('#gateError').textContent = '';
   $('#gateSignupError').textContent = '';
   $('#gateSwitchNote').innerHTML = isLogin
-    ? 'New to Chess Lab? <button type="button" class="link-btn" id="gateToSignup">Create an account</button>'
+    ? 'New to AnalyzeChessPro? <button type="button" class="link-btn" id="gateToSignup">Create an account</button>'
     : 'Already have an account? <button type="button" class="link-btn" id="gateToLogin">Log in</button>';
   const toSignup = $('#gateToSignup');
   const toLogin = $('#gateToLogin');
@@ -236,7 +236,7 @@ $('#gateLoginForm').onsubmit = async (e) => {
     err.textContent = ex.message;
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Log In to Chess Lab';
+    btn.textContent = 'Log In to AnalyzeChessPro';
   }
 };
 
@@ -255,7 +255,7 @@ $('#gateSignupForm').onsubmit = async (e) => {
     });
     $('#gateSignupForm').reset();
     await enterSignedInState(data.user);
-    toast(`Welcome to Chess Lab, ${data.user.username}!`);
+    toast(`Welcome to AnalyzeChessPro, ${data.user.username}!`);
   } catch (ex) {
     err.textContent = ex.message;
   } finally {

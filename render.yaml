@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: chess-lab
+    name: analyzechesspro
     runtime: node
     plan: free
     buildCommand: npm ci --omit=dev
@@ -11,4 +11,4 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATA_DIR
-        value: /tmp/chesslab-data
+        value: /tmp/analyzechesspro-data

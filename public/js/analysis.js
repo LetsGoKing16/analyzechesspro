@@ -1285,7 +1285,7 @@ export class Analysis {
     const op = isStart ? detectOpening(this.moves.map((m) => m.san)) : null;
     const white = this.headers.White || 'White';
     const black = this.headers.Black || 'Black';
-    const title = this.headers.Event && this.headers.Event !== '?' && this.headers.Event !== 'Chess Lab game'
+    const title = this.headers.Event && this.headers.Event !== '?' && this.headers.Event !== 'AnalyzeChessPro game' && this.headers.Event !== 'Chess Lab game'
       ? `${white} vs ${black} (${this.headers.Event})`
       : op ? `${white} vs ${black} · ${op.name}` : `${white} vs ${black}`;
 
