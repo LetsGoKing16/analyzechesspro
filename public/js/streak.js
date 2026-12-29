@@ -6,9 +6,10 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const isoLocal = (d) => d.toISOString().slice(0, 10);
 
 export class Streak {
-  constructor({ onAnalyzeNow } = {}) {
+  constructor({ onAnalyzeNow, onUpdate } = {}) {
     this.user = null;
     this.onAnalyzeNow = onAnalyzeNow || (() => {});
+    this.onUpdate = onUpdate || (() => {});
     this.bindUi();
   }
 
@@ -75,6 +76,7 @@ export class Streak {
 
   updateUser(user, event = null) {
     this.user = user || null;
+    this.onUpdate(this.user);
     this.renderAll();
 
     if (event?.xpGained) {

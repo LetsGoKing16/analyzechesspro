@@ -3,6 +3,7 @@ import { Play } from './play.js';
 import { Uscf } from './uscf.js';
 import { Learn } from './learn.js';
 import { Streak } from './streak.js';
+import { Pathway } from './pathway.js';
 import { setPieceSet, getPieceSet, preloadPieces } from './board.js';
 import { isSoundOn, setSoundOn } from './sound.js';
 import { $, store, toast, esc } from './util.js';
@@ -63,10 +64,20 @@ const learn = new Learn({
     showTab('analyze');
   },
 });
+const pathway = new Pathway({
+  onAction(action) {
+    if (action === 'learn') showTab('learn');
+    else if (action === 'streak') streak.openModal();
+    else { showTab('analyze'); analysis.setInspectorTab('import'); }
+  },
+});
 const streak = new Streak({
   onAnalyzeNow() {
     showTab('analyze');
     analysis.setInspectorTab('import');
+  },
+  onUpdate(user) {
+    pathway.updateUser(user);
   },
 });
 analysis = new Analysis({
@@ -74,6 +85,7 @@ analysis = new Analysis({
   onProgress(user, reward) {
     currentUser = user;
     streak.updateUser(user, reward);
+    pathway.updateUser(user);
   },
 });
 const uscf = new Uscf();
@@ -211,6 +223,7 @@ async function enterSignedInState(user, streakEvent = null) {
   $('#appShell').hidden = false;
   renderAccountUi(user);
   streak.updateUser(user, streakEvent);
+  pathway.updateUser(user);
 
   // Restore this user's personal UI theme, board theme & piece set
   const myUiTheme = store.get(userKey('uiTheme'), (() => { try { return localStorage.getItem('uiTheme') || 'dark'; } catch { return 'dark'; } })());
@@ -243,6 +256,8 @@ async function enterSignedInState(user, streakEvent = null) {
 
 function enterSignedOutState() {
   currentUser = null;
+  pathway.close();
+  pathway.updateUser(null);
   streak.updateUser(null);
   analysis.resetForUser();
   play.resetForUser();

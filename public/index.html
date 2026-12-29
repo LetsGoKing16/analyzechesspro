@@ -124,6 +124,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1 0-4h2"/><path d="M18 9h2a2 2 0 0 0 0-4h-2"/><path d="M6 5h12v5a6 6 0 0 1-12 0V5Z"/><path d="M12 16v4"/><path d="M8 20h8"/></svg>
           <span>Events</span>
         </button>
+        <button type="button" class="rail-btn path-rail-btn" id="pathRailBtn" title="Pathway to the King Map">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18l2-10 5 4 2-6 2 6 5-4 2 10Z"/><path d="M4 21h16"/></svg>
+          <span id="pathRailLbl">Path</span>
+        </button>
       </nav>
 
       <div class="rail-footer">
@@ -579,6 +583,29 @@
       </section>
     </main>
   </div>
+
+  <!-- ============================ INTERACTIVE PATHWAY TO THE KING DRAWER ============================ -->
+  <div class="path-backdrop" id="pathBackdrop" hidden></div>
+  <aside class="pathway-drawer" id="pathwayDrawer" aria-label="Pathway to the King" hidden>
+    <div class="pd-head">
+      <div>
+        <h2>👑 Pathway to the King</h2>
+        <div class="muted small">Climb 12 ranks by logging in daily &amp; analyzing games.</div>
+      </div>
+      <button type="button" class="dlg-close" id="pathCloseBtn" aria-label="Close pathway">✕</button>
+    </div>
+
+    <div class="pd-summary" id="pathSummary"></div>
+
+    <div class="pd-tools">
+      <button type="button" class="mini-btn" id="pathJumpBtn">⌖ Jump to Me</button>
+      <button type="button" class="mini-btn" id="pathOpenStreak">🔥 Streak &amp; Heatmap</button>
+    </div>
+
+    <div class="pd-map-scroll" id="pathMap"></div>
+
+    <div class="pd-inspector" id="pathInspector"></div>
+  </aside>
 
   <!-- ============================ MODALS ============================ -->
   <dialog id="videoDialog" closedby="any" aria-labelledby="vidTitle" class="vid-dialog">
