@@ -215,13 +215,34 @@
           <div class="coach-card" id="aCoachCard" data-tone="good">
             <div class="coach-header">
               <div class="coach-avatar">AI</div>
-              <div>
+              <div class="coach-hdr-meta">
                 <div class="coach-title">AI Chess Coach</div>
-                <div class="coach-sub">Best move &amp; why</div>
+                <div class="coach-sub">Best move, why &amp; Q&amp;A</div>
+              </div>
+              <div class="coach-mode-seg" id="coachModeSeg" role="tablist" aria-label="Coach view">
+                <button type="button" role="tab" data-cmode="insight" aria-selected="true">Tip</button>
+                <button type="button" role="tab" data-cmode="chat" aria-selected="false">Chat</button>
               </div>
             </div>
+
             <div id="aCoachBody" class="coach-body">
               <div class="muted small">Waiting for Stockfish 19…</div>
+            </div>
+
+            <div id="aCoachChatPane" class="coach-chat-pane" hidden>
+              <div class="coach-messages" id="aCoachMsgs">
+                <div class="cmsg bot">Ask me anything about this position — best move, threats, hanging pieces, or plans!</div>
+              </div>
+              <div class="coach-chips" id="aCoachChips">
+                <button type="button" data-q="What is the best move and why?">Best move?</button>
+                <button type="button" data-q="What is my opponent threatening?">Threats?</button>
+                <button type="button" data-q="Who is winning right now?">Who's winning?</button>
+                <button type="button" data-q="What pieces are hanging?">Hanging?</button>
+              </div>
+              <form id="aCoachForm" class="coach-form">
+                <input id="aCoachInput" placeholder="Ask Coach about this board…" maxlength="220" autocomplete="off" />
+                <button type="submit" class="primary mini-btn">Ask</button>
+              </form>
             </div>
           </div>
 

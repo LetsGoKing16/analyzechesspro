@@ -5,7 +5,7 @@ import { Chess } from '/vendor/chess.js';
 import { Board, getMaterial, renderCapturedHtml, pieceUrl } from './board.js';
 import { Engine, whiteCp, scoreText, cpText, winPct, acplToRating, formatPvHtml, pvToSan, uciToSan } from './engine.js';
 import { detectOpening, isBookPly, SAMPLE_GAMES } from './openings.js';
-import { buildCoachAnalysis } from './coach.js';
+import { buildCoachAnalysis, answerCoachQuestion } from './coach.js';
 import { sfx } from './sound.js';
 import { $, toast, esc } from './util.js';
 
@@ -192,6 +192,34 @@ export class Analysis {
       if (e.target.closest('#aRetryExit')) this.exitRetry();
     });
 
+    // AI Coach Tip / Chat toggle & interactive Q&A
+    const cSeg = $('#coachModeSeg');
+    if (cSeg) {
+      cSeg.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-cmode]');
+        if (!b) return;
+        this.setCoachMode(b.dataset.cmode);
+      });
+    }
+    const cForm = $('#aCoachForm');
+    if (cForm) {
+      cForm.onsubmit = (e) => {
+        e.preventDefault();
+        const inp = $('#aCoachInput');
+        const q = inp.value.trim();
+        if (!q) return;
+        inp.value = '';
+        this.askCoach(q);
+      };
+    }
+    const cChips = $('#aCoachChips');
+    if (cChips) {
+      cChips.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-q]');
+        if (b) this.askCoach(b.dataset.q);
+      });
+    }
+
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (!$('#view-analyze').classList.contains('active')) return;
@@ -212,6 +240,52 @@ export class Analysis {
     this.whatIfBoard.refreshPieceSet();
     if (this.editorBoard) this.editorBoard.refreshPieceSet();
     this.renderPlayerBars(new Chess(this.fen()));
+  }
+
+  setCoachMode(mode) {
+    const isChat = mode === 'chat';
+    document.querySelectorAll('#coachModeSeg [data-cmode]').forEach((b) => {
+      b.setAttribute('aria-selected', b.dataset.cmode === mode ? 'true' : 'false');
+    });
+    $('#aCoachBody').hidden = isChat;
+    $('#aCoachChatPane').hidden = !isChat;
+    if (isChat) setTimeout(() => $('#aCoachInput')?.focus(), 40);
+  }
+
+  formatCoachMd(text) {
+    return esc(text).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  }
+
+  askCoach(question) {
+    const msgs = $('#aCoachMsgs');
+    if (!msgs) return;
+    this.setCoachMode('chat');
+    msgs.insertAdjacentHTML('beforeend', `<div class="cmsg user">${esc(question)}</div>`);
+
+    const fen = this.fen();
+    const lines = this.lastLinesFen === fen ? this.lastLines : [];
+    const threatSan = this.threatMove && this.threatFen === fen
+      ? uciToSan(fen.replace(/ ([wb]) /, (_, s) => ` ${s === 'w' ? 'b' : 'w'} `), this.threatMove)
+      : null;
+    const isStart = this.startFen === new Chess().fen();
+    const opening = isStart ? detectOpening(this.moves.slice(0, this.ply).map((m) => m.san)) : null;
+
+    const playedMove = this.ply > 0 ? this.moves[this.ply - 1] : null;
+    const playedCls = this.review?.cls?.[this.ply] || null;
+    const prevFen = this.ply > 0 ? this.fen(this.ply - 1) : null;
+    const reviewBestUci = this.ply > 0 ? this.review?.best?.[this.ply - 1] : null;
+    const reviewBestSan = reviewBestUci && prevFen ? uciToSan(prevFen, reviewBestUci) : null;
+    const sign = prevFen ? (prevFen.split(' ')[1] === 'w' ? 1 : -1) : 1;
+    const cpLoss = this.ply > 0 && this.review?.evals?.[this.ply - 1] != null && this.review?.evals?.[this.ply] != null
+      ? Math.max(0, sign * (this.review.evals[this.ply - 1] - this.review.evals[this.ply]))
+      : null;
+    const reviewLossStr = cpLoss != null && cpLoss > 10 ? `−${(cpLoss / 100).toFixed(2)}` : '';
+
+    const reply = answerCoachQuestion(question, {
+      fen, lines, threatSan, opening, playedMove, playedCls, prevFen, reviewBestSan, reviewLossStr,
+    });
+    msgs.insertAdjacentHTML('beforeend', `<div class="cmsg bot">${this.formatCoachMd(reply)}</div>`);
+    msgs.scrollTop = msgs.scrollHeight;
   }
 
   setInspectorTab(name) {

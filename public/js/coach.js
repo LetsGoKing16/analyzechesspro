@@ -233,3 +233,194 @@ export function buildCoachAnalysis({ fenBefore, bestUci, bestPv = [], playedMove
     lossStr: '',
   };
 }
+
+/** Find undefended / hanging pieces for a given color on the current board. */
+function findHangingPieces(chess, color) {
+  const enemy = color === 'w' ? 'b' : 'w';
+  const files = 'abcdefgh';
+  const hanging = [];
+  if (typeof chess.attackers !== 'function') return hanging;
+  for (let f = 0; f < 8; f++) {
+    for (let r = 1; r <= 8; r++) {
+      const sq = files[f] + r;
+      const p = chess.get(sq);
+      if (!p || p.color !== color || p.type === 'k') continue;
+      const attackers = chess.attackers(sq, enemy);
+      if (!attackers.length) continue;
+      const defenders = chess.attackers(sq, color);
+      const minAtt = Math.min(...attackers.map((a) => PIECE_VAL[chess.get(a)?.type] || 1));
+      if (defenders.length === 0 || minAtt < PIECE_VAL[p.type]) {
+        hanging.push({ sq, type: p.type, val: PIECE_VAL[p.type], undefended: defenders.length === 0 });
+      }
+    }
+  }
+  return hanging.sort((a, b) => b.val - a.val);
+}
+
+/** Find forcing tactical moves (checks, captures, forks) available right now. */
+function findTacticalMoves(chess) {
+  const legal = chess.moves({ verbose: true });
+  const checks = [];
+  const captures = [];
+  const forks = [];
+  for (const m of legal) {
+    if (m.san.includes('#')) return { mates: [m.san], checks: [], captures: [], forks: [] };
+    if (m.san.includes('+')) checks.push(m.san);
+    if (m.captured && (PIECE_VAL[m.captured] >= PIECE_VAL[m.piece] || PIECE_VAL[m.captured] >= 3)) {
+      captures.push(`${m.san} (${PIECE_NAME[m.captured]})`);
+    }
+    const copy = new Chess(chess.fen());
+    copy.move(m);
+    const fk = detectFork(copy, m.to, chess.turn());
+    if (fk.length >= 2) forks.push(`${m.san} (forks ${PIECE_NAME[fk[0].type]} & ${PIECE_NAME[fk[1].type]})`);
+  }
+  return { mates: [], checks: checks.slice(0, 4), captures: captures.slice(0, 4), forks: forks.slice(0, 3) };
+}
+
+/**
+ * Answer a free-form user question about the live board position using Stockfish lines,
+ * Game Review context, threat engine output, and real chess.js board analysis.
+ */
+export function answerCoachQuestion(question, ctx = {}) {
+  const q = String(question || '').trim().toLowerCase();
+  if (!q) return 'Ask me anything about this position — for example: "What is the best move?", "Any threats?", "What\'s hanging?", or "Who is winning?"';
+
+  const {
+    fen,
+    lines = [],
+    threatSan = null,
+    opening = null,
+    playedMove = null,
+    playedCls = null,
+    prevFen = null,
+    reviewBestSan = null,
+    reviewLossStr = '',
+  } = ctx;
+
+  const chess = new Chess(fen);
+  const turn = chess.turn();
+  const side = turn === 'w' ? 'White' : 'Black';
+  const opp = turn === 'w' ? 'Black' : 'White';
+  const oppColor = turn === 'w' ? 'b' : 'w';
+  const mat = getMaterial(chess).score; // + = White ahead
+  const fullMove = Number(fen.split(' ')[5]) || 1;
+  const top = lines[0];
+  const second = lines[1];
+  const topSan = top?.pv?.[0] ? (() => { const c = new Chess(fen); const m = safeMove(c, top.pv[0]); return m ? m.san : ''; })() : '';
+  const topCp = top ? (top.mate !== undefined ? (top.mate > 0 ? 10000 - top.mate : -10000 - top.mate) * (turn === 'w' ? 1 : -1) : top.cp * (turn === 'w' ? 1 : -1)) : null;
+  const evalLabel = topCp == null ? 'not computed yet' : Math.abs(topCp) >= 9000
+    ? `${topCp > 0 ? 'White' : 'Black'} has forced mate in ${Math.max(1, 10000 - Math.abs(topCp))}`
+    : `${topCp > 0 ? '+' : ''}${(topCp / 100).toFixed(2)} (${Math.abs(topCp) < 35 ? 'about equal' : topCp > 0 ? 'White is better' : 'Black is better'})`;
+
+  // Game over check
+  if (chess.isGameOver()) {
+    if (chess.isCheckmate()) return `This game is over — **Checkmate!** ${opp} won.`;
+    return `This position is a **draw** (${chess.isStalemate() ? 'stalemate' : chess.isInsufficientMaterial() ? 'insufficient material' : 'draw rule'}).`;
+  }
+
+  // 1. Threat / danger questions
+  if (/threat|danger|watch out|opponent.*do|opponent.*want|attack.*me/.test(q)) {
+    const myHanging = findHangingPieces(chess, turn);
+    const parts = [];
+    if (threatSan) parts.push(`If you passed your turn right now, ${opp}'s strongest threat would be **${threatSan}**.`);
+    else parts.push(`Toggle **⚠ Threat** in the toolbar to draw ${opp}'s exact threat arrow on the board.`);
+    if (chess.inCheck()) parts.push(`You are currently **in check** — you must resolve it immediately!`);
+    if (myHanging.length) {
+      parts.push(`Watch your ${myHanging.slice(0, 2).map((h) => `**${PIECE_NAME[h.type]} on ${h.sq}** (${h.undefended ? 'undefended' : 'attacked by lower piece'})`).join(' and ')}.`);
+    } else if (!threatSan && !chess.inCheck()) {
+      parts.push(`None of your pieces are currently hanging outright.`);
+    }
+    return parts.join(' ');
+  }
+
+  // 2. Hanging / loose pieces / material
+  if (/hang|loose|undefend|blundered|material|pieces|up a|down a|score/.test(q)) {
+    const myH = findHangingPieces(chess, turn);
+    const oppH = findHangingPieces(chess, oppColor);
+    const matTxt = mat === 0 ? 'Material is **completely equal**.' : `**${mat > 0 ? 'White' : 'Black'}** is up **+${Math.abs(mat)}** point${Math.abs(mat) === 1 ? '' : 's'} of material.`;
+    const hParts = [matTxt];
+    if (myH.length) hParts.push(`${side}'s vulnerable pieces: ${myH.slice(0, 3).map((h) => `**${PIECE_NAME[h.type]} on ${h.sq}**`).join(', ')}.`);
+    else hParts.push(`${side} has no hanging pieces right now.`);
+    if (oppH.length) hParts.push(`${opp}'s targets you can pressure: ${oppH.slice(0, 3).map((h) => `**${PIECE_NAME[h.type]} on ${h.sq}**`).join(', ')}.`);
+    return hParts.join(' ');
+  }
+
+  // 3. Why was my last move bad / review comparison
+  if (/why.*bad|mistake|blunder|wrong|last move|instead|should i have|what did i miss/.test(q)) {
+    if (playedMove && playedCls && ['blunder', 'mistake', 'inaccuracy'].includes(playedCls) && reviewBestSan) {
+      const a = buildCoachAnalysis({
+        fenBefore: prevFen || fen,
+        bestUci: '',
+        playedMove,
+        playedCls,
+      });
+      const note = a?.headline || '';
+      void note;
+      return `**${playedMove.san}** was graded a **${playedCls}**${reviewLossStr ? ` (${reviewLossStr} eval)` : ''}. **${reviewBestSan}** was much better — look at the **What-If board** right below to step through how ${reviewBestSan} works out.`;
+    }
+    if (playedMove && playedCls === 'best') return `**${playedMove.san}** was actually Stockfish's **#1 best move**! Nothing wrong with it.`;
+    if (topSan) return `Run **★ Review Game** to grade every move in the game. Right now, Stockfish's top suggestion for ${side} is **${topSan}**.`;
+    return `Run **★ Review Game** first and click any mistake so I can break down exactly what went wrong.`;
+  }
+
+  // 4. Second best / alternative move
+  if (/second|another|other move|alternative|option|else/.test(q)) {
+    if (second?.pv?.[0]) {
+      const c2 = new Chess(fen);
+      const m2 = safeMove(c2, second.pv[0]);
+      if (m2) {
+        const info2 = moveReasons(fen, second.pv[0], second.pv);
+        return `Besides **${topSan}**, the next best alternative is **${m2.san}**. ${info2.bullets[0] || ''}`.trim();
+      }
+    }
+    return `Switch **Lines** in the right Stockfish panel to **3** or **5** to compare alternative candidate moves!`;
+  }
+
+  // 5. Who's winning / evaluation
+  if (/win|winning|ahead|better|eval|advantage|losing|draw|equal/.test(q)) {
+    const matTxt = mat === 0 ? 'Material is equal' : `${mat > 0 ? 'White' : 'Black'} is up +${Math.abs(mat)} material`;
+    return `Current evaluation: **${evalLabel}**. ${matTxt}. ${topSan ? `Top engine move for ${side}: **${topSan}**.` : ''}`.trim();
+  }
+
+  // 6. Tactics / forks / checks / captures / attack
+  if (/tactic|fork|pin|check|captur|attack|combo|trick|win material/.test(q)) {
+    const tac = findTacticalMoves(chess);
+    if (tac.mates.length) return `There is an immediate checkmate: **${tac.mates[0]}**!`;
+    const list = [];
+    if (tac.forks.length) list.push(`**Forks:** ${tac.forks.join(', ')}`);
+    if (tac.checks.length) list.push(`**Checks:** ${tac.checks.join(', ')}`);
+    if (tac.captures.length) list.push(`**Captures:** ${tac.captures.join(', ')}`);
+    if (!list.length) return `No obvious forcing checks or forks jump out right now — focus on improving piece coordination and king safety.${topSan ? ` Stockfish prefers **${topSan}**.` : ''}`;
+    return `Forcing ideas for ${side}: ${list.join(' · ')}. ${topSan ? `Strongest overall: **${topSan}**.` : ''}`;
+  }
+
+  // 7. King safety / castling
+  if (/king|castle|safe/.test(q)) {
+    const opPrefix = (/opening|eco/.test(q) && opening?.name) ? `We're in the **${opening.eco} ${opening.name}**. ` : '';
+    const legal = chess.moves({ verbose: true });
+    const canK = legal.some((m) => m.flags.includes('k'));
+    const canQ = legal.some((m) => m.flags.includes('q'));
+    if (chess.inCheck()) return `${opPrefix}${side}'s king is currently **in check** — get out of check before anything else!`;
+    if (canK || canQ) return `${opPrefix}You can castle right now (${[canK ? '**O-O** (kingside)' : '', canQ ? '**O-O-O** (queenside)' : ''].filter(Boolean).join(' or ')}). Castling tucks your king to safety and connects your rooks.`;
+    return `${opPrefix}Castling is not immediately available for ${side} right now. Keep pawns sheltering your king and avoid opening lines straight toward it.`;
+  }
+
+  // 8. Opening / plan / strategy / endgame
+  if (/opening|eco|name|plan|strategy|idea|should i do|next|endgame|middlegame/.test(q)) {
+    const parts = [];
+    if (opening && opening.name) parts.push(`We're in the **${opening.eco} ${opening.name}**.`);
+    if (fullMove <= 10) parts.push(`Opening priorities: fight for the center, develop knights & bishops once each, and castle early.`);
+    else if ((fen.split(' ')[0].match(/[pnbrqPNBRQ]/g) || []).length <= 12) parts.push(`Endgame priorities: activate your king immediately, push passed pawns, and place rooks behind passed pawns.`);
+    else parts.push(`Middlegame priorities: improve your least active piece, look for weak enemy squares, and check CCT (Checks, Captures, Threats).`);
+    if (topSan) parts.push(`Concrete best move here: **${topSan}**.`);
+    return parts.join(' ');
+  }
+
+  // 9. Default: explain the best move and why!
+  if (topSan && top?.pv) {
+    const info = moveReasons(fen, top.pv[0], top.pv);
+    const bullets = info.bullets.join(' ');
+    return `For ${side}, the best move right now is **${topSan}** (eval: ${evalLabel}). ${bullets} Click **▶ Play** on the What-If board to see how it plays out!`;
+  }
+  return `Wait a moment for Stockfish 19 to finish analyzing, then ask me about the best move, threats, hanging pieces, or plans!`;
+}
