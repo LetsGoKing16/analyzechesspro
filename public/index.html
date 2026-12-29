@@ -127,6 +127,10 @@
       </nav>
 
       <div class="rail-footer">
+        <button type="button" class="streak-rail-btn" id="streakRailBtn" title="Daily Streak &amp; Goals" hidden>
+          <span class="sr-flame">🔥</span>
+          <span class="sr-num mono" id="streakRailNum">0</span>
+        </button>
         <button type="button" class="my-chip" id="myChip" title="View your saved US Chess profile" hidden></button>
         <button type="button" class="rail-util acct-rail-btn" id="accountBtn" title="Your account"></button>
         <button type="button" class="rail-util theme-toggle-btn" id="themeToggle" title="Switch to light mode" aria-label="Toggle light or dark mode">
@@ -210,8 +214,9 @@
           </div>
         </div>
 
-        <!-- Middle Column: AI COACH + SECOND "WHAT IF" DEMONSTRATION BOARD -->
+        <!-- Middle Column: DAILY STREAK + AI COACH + SECOND "WHAT IF" DEMONSTRATION BOARD -->
         <aside class="coach-col" aria-label="AI Coach and What-If Board">
+          <button type="button" class="streak-strip" id="aStreakStrip" hidden title="Open Daily Streak &amp; Milestones"></button>
           <div class="coach-card" id="aCoachCard" data-tone="good">
             <div class="coach-header">
               <div class="coach-avatar">AI</div>
@@ -653,6 +658,64 @@
       <kbd>F</kbd><span>Flip board orientation</span>
       <kbd>Right-click</kbd><span>Highlight square or draw arrow</span>
       <kbd>Shift / Alt / Ctrl</kbd><span>Red / Blue / Amber arrows</span>
+    </div>
+  </dialog>
+
+  <dialog id="streakDialog" closedby="any" aria-labelledby="stTitle" class="streak-dialog">
+    <div class="dlg-head">
+      <div>
+        <h1 id="stTitle">🔥 Daily Streak &amp; Goals</h1>
+        <div class="muted small">Log in daily and analyze games to build momentum, level up, and unlock Streak Freezes.</div>
+      </div>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+
+    <div class="st-stats">
+      <div class="st-stat hot"><span class="st-val mono" id="stCurrent">0</span><span class="st-lbl">Day Streak</span></div>
+      <div class="st-stat"><span class="st-val mono" id="stLongest">0</span><span class="st-lbl">Best Streak</span></div>
+      <div class="st-stat"><span class="st-val mono" id="stAnalyzed">0</span><span class="st-lbl">Games Analyzed</span></div>
+      <div class="st-stat freeze"><span class="st-val mono" id="stFreezes">1</span><span class="st-lbl">Streak Freezes ❄</span></div>
+    </div>
+
+    <div class="st-level-box">
+      <div class="st-level-top">
+        <b id="stLevelTitle">Lv.1 · Pawn</b>
+        <span class="muted small mono" id="stXpMeta">0 / 200 XP</span>
+      </div>
+      <div class="st-bar"><div class="st-fill xp" id="stXpFill" style="width:0%"></div></div>
+    </div>
+
+    <div class="st-goal-box">
+      <div class="st-level-top">
+        <span id="stGoalMsg">Analyze games today to hit your goal!</span>
+        <span class="mono small" id="stGoalCount">0 / 2 today</span>
+      </div>
+      <div class="st-bar"><div class="st-fill" id="stGoalFill" style="width:0%"></div></div>
+      <div class="st-goal-row">
+        <span class="muted small">Daily goal:</span>
+        <div class="seg-sm" id="stGoalPicker">
+          <button type="button" data-goal="1">1</button>
+          <button type="button" data-goal="2">2</button>
+          <button type="button" data-goal="3">3</button>
+          <button type="button" data-goal="5">5</button>
+        </div>
+        <button type="button" class="primary mini-btn" id="stAnalyzeNow" style="margin-left:auto">Analyze a Game Now →</button>
+      </div>
+    </div>
+
+    <div class="st-section">
+      <h3>This Week</h3>
+      <div class="wk-grid" id="stWeek"></div>
+    </div>
+
+    <div class="st-section">
+      <h3>28-Day Analysis Activity</h3>
+      <div class="hm-grid" id="stHeatmap"></div>
+    </div>
+
+    <div class="st-section">
+      <h3>Milestones &amp; Rewards</h3>
+      <div class="ms-grid" id="stMilestones"></div>
     </div>
   </dialog>
 

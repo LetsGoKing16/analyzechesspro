@@ -269,11 +269,143 @@ function getUsageToday(user, ip) {
   return g;
 }
 
+// ---------------------------------------------------------------- Daily Streak, XP & Milestones
+const LEVELS = [
+  { level: 1, name: 'Pawn', minXp: 0 },
+  { level: 2, name: 'Knight', minXp: 200 },
+  { level: 3, name: 'Bishop', minXp: 500 },
+  { level: 4, name: 'Rook', minXp: 950 },
+  { level: 5, name: 'Queen', minXp: 1600 },
+  { level: 6, name: 'Master', minXp: 2500 },
+  { level: 7, name: 'Grandmaster', minXp: 3800 },
+];
+
+const MILESTONES = [
+  { id: 'first-analysis', label: 'First Review', desc: 'Analyze your first game', metric: 'totalAnalyzed', target: 1, rewardXp: 75, icon: '★' },
+  { id: 'streak-3', label: '3-Day Fire', desc: 'Keep a 3-day login streak', metric: 'loginStreak', target: 3, rewardXp: 100, icon: '🔥' },
+  { id: 'games-5', label: 'Sharp Student', desc: 'Analyze 5 games total', metric: 'totalAnalyzed', target: 5, rewardXp: 150, icon: '♟' },
+  { id: 'streak-7', label: 'Week Warrior', desc: '7-day login streak (+1 Freeze)', metric: 'loginStreak', target: 7, rewardXp: 250, rewardFreeze: 1, icon: '🛡' },
+  { id: 'games-10', label: 'Tactics Hunter', desc: 'Analyze 10 games total', metric: 'totalAnalyzed', target: 10, rewardXp: 300, icon: '⚡' },
+  { id: 'streak-14', label: 'Unstoppable', desc: '14-day login streak (+1 Freeze)', metric: 'loginStreak', target: 14, rewardXp: 450, rewardFreeze: 1, icon: '👑' },
+  { id: 'games-25', label: 'Studio Veteran', desc: 'Analyze 25 games total', metric: 'totalAnalyzed', target: 25, rewardXp: 600, icon: '🏆' },
+  { id: 'streak-30', label: 'Legend', desc: '30-day login streak (+2 Freezes)', metric: 'loginStreak', target: 30, rewardXp: 1000, rewardFreeze: 2, icon: '💎' },
+];
+
+function daysBetween(isoA, isoB) {
+  if (!isoA || !isoB) return 999;
+  const a = new Date(`${isoA}T12:00:00Z`).getTime();
+  const b = new Date(`${isoB}T12:00:00Z`).getTime();
+  return Math.round((b - a) / 86400000);
+}
+
+function ensureUserProgress(user) {
+  if (!user.streak) user.streak = { current: 0, longest: 0, lastLoginDate: null, loginDays: [], freezes: 1 };
+  if (!Array.isArray(user.streak.loginDays)) user.streak.loginDays = [];
+  if (typeof user.streak.freezes !== 'number') user.streak.freezes = 1;
+  if (!user.analysisStreak) user.analysisStreak = { current: 0, longest: 0, lastAnalysisDate: null, dailyGoal: 2, totalAnalyzed: 0, history: {} };
+  if (!user.analysisStreak.history || typeof user.analysisStreak.history !== 'object') user.analysisStreak.history = {};
+  if (typeof user.analysisStreak.dailyGoal !== 'number') user.analysisStreak.dailyGoal = 2;
+  if (typeof user.xp !== 'number') user.xp = 0;
+  if (!Array.isArray(user.claimedMilestones)) user.claimedMilestones = [];
+}
+
+function recordLoginStreak(user) {
+  if (!user) return { incremented: false, freezeUsed: false, xpGained: 0 };
+  ensureUserProgress(user);
+  const today = todayStr();
+  const s = user.streak;
+  if (s.lastLoginDate === today) return { incremented: false, freezeUsed: false, xpGained: 0 };
+
+  let freezeUsed = false;
+  if (!s.lastLoginDate) {
+    s.current = 1;
+  } else {
+    const gap = daysBetween(s.lastLoginDate, today);
+    if (gap === 1) {
+      s.current += 1;
+    } else if (gap === 2 && s.freezes > 0) {
+      s.freezes -= 1;
+      s.current += 1;
+      freezeUsed = true;
+    } else if (gap > 1) {
+      s.current = 1;
+    }
+  }
+  s.lastLoginDate = today;
+  if (s.current > s.longest) s.longest = s.current;
+  if (!s.loginDays.includes(today)) s.loginDays.push(today);
+  if (s.loginDays.length > 90) s.loginDays = s.loginDays.slice(-90);
+  const xpGained = 25;
+  user.xp += xpGained;
+  saveUsers();
+  return { incremented: true, freezeUsed, xpGained };
+}
+
+function recordAnalysisProgress(user, { isNew, isReview } = {}) {
+  if (!user) return null;
+  ensureUserProgress(user);
+  const today = todayStr();
+  const a = user.analysisStreak;
+  const prevToday = a.history[today] || 0;
+  let xpGained = 0;
+  let goalJustHit = false;
+
+  if (isNew || isReview) {
+    a.history[today] = prevToday + 1;
+    a.totalAnalyzed = (a.totalAnalyzed || 0) + 1;
+    xpGained += isReview ? 100 : 40;
+
+    if (a.lastAnalysisDate !== today) {
+      const gap = daysBetween(a.lastAnalysisDate, today);
+      if (gap === 1 || !a.lastAnalysisDate) a.current = (a.current || 0) + 1;
+      else a.current = 1;
+      a.lastAnalysisDate = today;
+      if (a.current > a.longest) a.longest = a.current;
+    }
+    if (prevToday < a.dailyGoal && a.history[today] >= a.dailyGoal) {
+      goalJustHit = true;
+      xpGained += 75;
+    }
+    user.xp += xpGained;
+    saveUsers();
+  }
+  return { xpGained, goalJustHit, todayAnalyzed: a.history[today] || 0, dailyGoal: a.dailyGoal };
+}
+
+function getLevelInfo(xp) {
+  let cur = LEVELS[0];
+  let next = LEVELS[1] || null;
+  for (let i = 0; i < LEVELS.length; i++) {
+    if (xp >= LEVELS[i].minXp) {
+      cur = LEVELS[i];
+      next = LEVELS[i + 1] || null;
+    }
+  }
+  const pct = next ? Math.min(100, Math.round(((xp - cur.minXp) / (next.minXp - cur.minXp)) * 100)) : 100;
+  return { ...cur, xp, nextLevel: next, pct };
+}
+
+function buildMilestones(user) {
+  ensureUserProgress(user);
+  const metrics = {
+    loginStreak: Math.max(user.streak.current || 0, user.streak.longest || 0),
+    totalAnalyzed: user.analysisStreak.totalAnalyzed || 0,
+  };
+  return MILESTONES.map((m) => {
+    const progress = metrics[m.metric] || 0;
+    const unlocked = progress >= m.target;
+    const claimed = user.claimedMilestones.includes(m.id);
+    return { ...m, progress: Math.min(progress, m.target), unlocked, claimed };
+  });
+}
+
 function publicUser(user, ip) {
   if (!user) return null;
+  ensureUserProgress(user);
   const planId = PLANS[user.plan] ? user.plan : 'free';
   const plan = PLANS[planId];
   const usage = getUsageToday(user, ip);
+  const today = todayStr();
   return {
     id: user.id,
     username: user.username,
@@ -283,6 +415,25 @@ function publicUser(user, ip) {
     reviewsUsedToday: usage.count,
     reviewsLimit: plan.dailyReviews,
     totalReviews: user.totalReviews || 0,
+    xp: user.xp,
+    level: getLevelInfo(user.xp),
+    streak: {
+      current: user.streak.current,
+      longest: user.streak.longest,
+      lastLoginDate: user.streak.lastLoginDate,
+      loginDays: user.streak.loginDays.slice(-60),
+      freezes: user.streak.freezes,
+    },
+    analysisStreak: {
+      current: user.analysisStreak.current,
+      longest: user.analysisStreak.longest,
+      lastAnalysisDate: user.analysisStreak.lastAnalysisDate,
+      todayAnalyzed: user.analysisStreak.history[today] || 0,
+      dailyGoal: user.analysisStreak.dailyGoal,
+      totalAnalyzed: user.analysisStreak.totalAnalyzed,
+      history: user.analysisStreak.history,
+    },
+    milestones: buildMilestones(user),
   };
 }
 
@@ -312,10 +463,12 @@ async function handleAuth(req, res, url) {
 
   try {
     if (p === '/api/auth/me' && req.method === 'GET') {
+      const streakEvent = currentUser ? recordLoginStreak(currentUser) : null;
       const usage = getUsageToday(currentUser, ip);
       const planId = currentUser && PLANS[currentUser.plan] ? currentUser.plan : 'free';
       return sendJson(res, 200, {
         user: publicUser(currentUser, ip),
+        streakEvent,
         guestUsage: currentUser ? null : { count: usage.count, limit: PLANS.free.dailyReviews },
         activePlan: planId,
         plans: PLANS,
@@ -356,6 +509,7 @@ async function handleAuth(req, res, url) {
         reviewUsage: { date: todayStr(), count: 0 },
         totalReviews: 0,
       };
+      const streakEvent = recordLoginStreak(user);
       users.push(user);
       saveUsers();
 
@@ -363,7 +517,7 @@ async function handleAuth(req, res, url) {
       sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
       saveSessions();
       setSessionCookie(req, res, token);
-      return sendJson(res, 201, { user: publicUser(user, ip), activePlan: user.plan, plans: PLANS });
+      return sendJson(res, 201, { user: publicUser(user, ip), streakEvent, activePlan: user.plan, plans: PLANS });
     }
 
     if (p === '/api/auth/login' && req.method === 'POST') {
@@ -377,11 +531,12 @@ async function handleAuth(req, res, url) {
       if (!user || !verifyPassword(password, user.salt, user.hash)) {
         return sendJson(res, 401, { error: 'Invalid credentials. Please try again.' });
       }
+      const streakEvent = recordLoginStreak(user);
       const token = crypto.randomBytes(32).toString('hex');
       sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
       saveSessions();
       setSessionCookie(req, res, token);
-      return sendJson(res, 200, { user: publicUser(user, ip), activePlan: user.plan, plans: PLANS });
+      return sendJson(res, 200, { user: publicUser(user, ip), streakEvent, activePlan: user.plan, plans: PLANS });
     }
 
     if (p === '/api/auth/logout' && req.method === 'POST') {
@@ -616,9 +771,11 @@ async function handleUserData(req, res, url) {
       };
 
       if (existing) {
+        const newlyReviewed = !!payload.review && !existing.hasReview;
         Object.assign(existing, payload);
         saveAnalyses();
-        return sendJson(res, 200, { item: existing });
+        const reward = recordAnalysisProgress(user, { isNew: false, isReview: newlyReviewed });
+        return sendJson(res, 200, { item: existing, reward, user: publicUser(user, req.socket?.remoteAddress || 'local') });
       }
       const item = { id: crypto.randomUUID(), userId: user.id, createdAt: now, ...payload };
       savedAnalyses.push(item);
@@ -631,7 +788,8 @@ async function handleUserData(req, res, url) {
         }
       }
       saveAnalyses();
-      return sendJson(res, 201, { item });
+      const reward = recordAnalysisProgress(user, { isNew: true, isReview: !!payload.review });
+      return sendJson(res, 201, { item, reward, user: publicUser(user, req.socket?.remoteAddress || 'local') });
     }
 
     const am = p.match(/^\/api\/analyses\/([a-zA-Z0-9-]+)$/);
@@ -641,6 +799,32 @@ async function handleUserData(req, res, url) {
       savedAnalyses.splice(idx, 1);
       saveAnalyses();
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ------------------------------------------------------ Streak Goal & Milestone Claims
+    if (p === '/api/streak/goal' && req.method === 'POST') {
+      ensureUserProgress(user);
+      const body = await readBody(req);
+      const g = Number(body.goal);
+      if (![1, 2, 3, 5].includes(g)) return sendJson(res, 400, { error: 'Goal must be 1, 2, 3, or 5 games.' });
+      user.analysisStreak.dailyGoal = g;
+      saveUsers();
+      return sendJson(res, 200, { ok: true, user: publicUser(user, req.socket?.remoteAddress || 'local') });
+    }
+
+    if (p === '/api/streak/claim' && req.method === 'POST') {
+      ensureUserProgress(user);
+      const body = await readBody(req);
+      const id = String(body.id || '');
+      const ms = buildMilestones(user).find((m) => m.id === id);
+      if (!ms) return sendJson(res, 404, { error: 'Milestone not found.' });
+      if (!ms.unlocked) return sendJson(res, 400, { error: 'Milestone not unlocked yet.' });
+      if (ms.claimed) return sendJson(res, 409, { error: 'Already claimed.' });
+      user.claimedMilestones.push(id);
+      user.xp += ms.rewardXp;
+      if (ms.rewardFreeze) user.streak.freezes += ms.rewardFreeze;
+      saveUsers();
+      return sendJson(res, 200, { ok: true, claimed: ms, user: publicUser(user, req.socket?.remoteAddress || 'local') });
     }
 
     // ------------------------------------------------------ Recent Played Games
@@ -699,7 +883,7 @@ const server = http.createServer((req, res) => {
     return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()), version: '1.0.0' });
   }
   if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/account/')) return handleAuth(req, res, url);
-  if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games')) return handleUserData(req, res, url);
+  if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games') || url.pathname.startsWith('/api/streak/')) return handleUserData(req, res, url);
   if (url.pathname.startsWith('/api/uscf/')) return handleUscf(url, res);
   serveStatic(url, res);
 });

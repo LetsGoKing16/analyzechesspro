@@ -30,8 +30,9 @@ const ARROW_COLORS = [
 ];
 
 export class Analysis {
-  constructor({ onPhaseChange } = {}) {
+  constructor({ onPhaseChange, onProgress } = {}) {
     this.onPhaseChange = onPhaseChange || (() => {});
+    this.onProgress = onProgress || (() => {});
     this.board = new Board($('#aBoard'), { onMove: (m) => this.userMove(m) });
     this.whatIfBoard = new Board($('#wiBoard'), { onMove: () => {} });
     this.engine = null;
@@ -1386,13 +1387,14 @@ export class Analysis {
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error('Save failed');
-      const { item } = await res.json();
+      const { item, user: updatedUser, reward } = await res.json();
       this.savedId = item.id;
       const idx = this.savedItems.findIndex((x) => x.id === item.id);
       if (idx >= 0) this.savedItems[idx] = item;
       else this.savedItems.unshift(item);
       this.savedItems.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
       this.renderSavedList();
+      if (updatedUser) this.onProgress(updatedUser, reward);
       if (!quiet) toast('Saved to your past analyses');
     } catch {
       if (manual) toast('Could not save analysis');

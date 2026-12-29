@@ -2,6 +2,7 @@ import { Analysis } from './analysis.js';
 import { Play } from './play.js';
 import { Uscf } from './uscf.js';
 import { Learn } from './learn.js';
+import { Streak } from './streak.js';
 import { setPieceSet, getPieceSet, preloadPieces } from './board.js';
 import { isSoundOn, setSoundOn } from './sound.js';
 import { $, store, toast, esc } from './util.js';
@@ -62,8 +63,18 @@ const learn = new Learn({
     showTab('analyze');
   },
 });
+const streak = new Streak({
+  onAnalyzeNow() {
+    showTab('analyze');
+    analysis.setInspectorTab('import');
+  },
+});
 analysis = new Analysis({
   onPhaseChange(phase) { learn.renderCoachStrip(phase); },
+  onProgress(user, reward) {
+    currentUser = user;
+    streak.updateUser(user, reward);
+  },
 });
 const uscf = new Uscf();
 
@@ -194,11 +205,12 @@ function renderAccountUi(user) {
   $('#acctEmail').textContent = user.email || '';
 }
 
-async function enterSignedInState(user) {
+async function enterSignedInState(user, streakEvent = null) {
   currentUser = user;
   $('#authGate').hidden = true;
   $('#appShell').hidden = false;
   renderAccountUi(user);
+  streak.updateUser(user, streakEvent);
 
   // Restore this user's personal UI theme, board theme & piece set
   const myUiTheme = store.get(userKey('uiTheme'), (() => { try { return localStorage.getItem('uiTheme') || 'dark'; } catch { return 'dark'; } })());
@@ -231,6 +243,7 @@ async function enterSignedInState(user) {
 
 function enterSignedOutState() {
   currentUser = null;
+  streak.updateUser(null);
   analysis.resetForUser();
   play.resetForUser();
   $('#appShell').hidden = true;
@@ -262,8 +275,8 @@ $('#gateLoginForm').onsubmit = async (e) => {
       password: $('#gateLoginPw').value,
     });
     $('#gateLoginForm').reset();
-    await enterSignedInState(data.user);
-    toast(`Welcome back, ${data.user.username}!`);
+    await enterSignedInState(data.user, data.streakEvent);
+    if (!data.streakEvent?.xpGained) toast(`Welcome back, ${data.user.username}!`);
   } catch (ex) {
     err.textContent = ex.message;
   } finally {
@@ -286,8 +299,8 @@ $('#gateSignupForm').onsubmit = async (e) => {
       password: $('#gateSignupPw').value,
     });
     $('#gateSignupForm').reset();
-    await enterSignedInState(data.user);
-    toast(`Welcome to AnalyzeChessPro, ${data.user.username}!`);
+    await enterSignedInState(data.user, data.streakEvent);
+    toast(`Welcome to AnalyzeChessPro, ${data.user.username}! Day 1 streak started (+25 XP) 🔥`, 3000);
   } catch (ex) {
     err.textContent = ex.message;
   } finally {
@@ -327,7 +340,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   try {
     const res = await fetch('/api/auth/me');
     const data = await res.json();
-    if (data?.user) await enterSignedInState(data.user);
+    if (data?.user) await enterSignedInState(data.user, data.streakEvent);
     else enterSignedOutState();
   } catch {
     enterSignedOutState();
