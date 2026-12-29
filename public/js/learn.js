@@ -76,7 +76,10 @@ export class Learn {
     const gamesEl = $('#lFamousGames');
     if (!catsEl || !gridEl || !tipsEl) return;
 
-    catsEl.innerHTML = CATEGORIES.map((c) => `<button type="button" class="pill-btn ${c === this.activeCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+    catsEl.innerHTML = CATEGORIES.map((c) => {
+      const n = c === 'All' ? VIDEOS.length : VIDEOS.filter((v) => v.category === c).length;
+      return `<button type="button" class="pill-btn ${c === this.activeCat ? 'active' : ''}" data-cat="${esc(c)}">${esc(c)} <span class="cat-num">${n}</span></button>`;
+    }).join('');
     catsEl.onclick = (e) => {
       const b = e.target.closest('[data-cat]');
       if (!b) return;

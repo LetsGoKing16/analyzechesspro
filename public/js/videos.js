@@ -2,37 +2,71 @@
 // and an intelligent AI Game Guide Q&A engine for the Learn hub.
 
 export const VIDEOS = [
-  // Openings
+  // Openings (7)
   { id: '8IlJ3v8I4Z8', category: 'Openings', level: 'Beginner', duration: '8:51', author: 'GothamChess', title: 'Basic Chess Openings Explained', tip: 'Learn the core plans behind the Italian, Ruy Lopez, Sicilian, and Queen\'s Gambit instead of memorizing random traps.' },
   { id: '6IegDENuxU4', category: 'Openings', level: 'Intermediate', duration: '22:41', author: 'GothamChess', title: 'How To Learn & Study Chess Openings', tip: 'Build a small repertoire based on pawn structures and plans so you handle surprises calmly.' },
-  // Fundamentals
+  { id: 'ECMMct_jnEM', category: 'Openings', level: 'Beginner', duration: '29:39', author: 'GothamChess', title: 'How to Win with the London System', tip: 'A rock-solid d4 setup with consistent piece placement so you reach comfortable middlegames easily.' },
+  { id: 'TemLSMDKSMw', category: 'Openings', level: 'Beginner', duration: '25:30', author: 'GothamChess', title: 'The Best Beginner Chess Opening', tip: 'Focus on simple, principled opening setups that control the center and get your king safe quickly.' },
+  { id: 'ebfzL_GwiIE', category: 'Openings', level: 'Intermediate', duration: '34:27', author: 'GothamChess', title: 'How to Crush with the Caro-Kann', tip: 'Meet 1. e4 with a solid pawn foundation on c6 and d5 while fighting for long-term endgame edges.' },
+  { id: 'qM4e7g2RukI', category: 'Openings', level: 'Intermediate', duration: '9:36', author: 'GothamChess', title: 'The Sicilian Defense in 10 Minutes', tip: 'Fight for an immediate imbalance against 1. e4 by trading your c-pawn for White\'s central d-pawn.' },
+  { id: 'xh4sO1ICS_Q', category: 'Openings', level: 'Beginner', duration: '56:39', author: 'Saint Louis Chess Club', title: 'Beginners\' Openings & Tactics', tip: 'GM Varuzhan Akobian breaks down practical opening plans paired with real tactical examples.' },
+  // Fundamentals (5)
   { id: 'Ao9iOeK_jvU', category: 'Fundamentals', level: 'All Levels', duration: '54:38', author: 'John Bartholomew', title: 'Chess Fundamentals #1: Undefended Pieces', tip: 'Keep every piece protected — most games below 1800 are decided by hanging pieces.' },
   { id: 'TWJ6751RRis', category: 'Fundamentals', level: 'Intermediate', duration: '51:50', author: 'John Bartholomew', title: 'Chess Fundamentals #2: Coordination', tip: 'Pieces are exponentially stronger when they defend each other and aim at one shared target.' },
   { id: 'I5o2d9slUCM', category: 'Fundamentals', level: 'All Levels', duration: '1:33:13', author: 'John Bartholomew', title: 'Chess Fundamentals #3: Typical Mistakes', tip: 'Spot recurring errors like moving the same piece twice or neglecting king safety before they cost you points.' },
   { id: 'h-JGqEiNs-I', category: 'Fundamentals', level: 'Intermediate', duration: '1:25:15', author: 'John Bartholomew', title: 'Chess Fundamentals #4: Pawn Play', tip: 'Pawns can never move backward — learn how to avoid creating permanent weak squares and holes.' },
-  // Strategies
+  { id: 'nXyJdetptXg', category: 'Fundamentals', level: 'All Levels', duration: '18:51', author: 'Chess Vibes', title: '35 Vital Chess Principles', tip: 'A rapid checklist covering opening, middlegame, and endgame rules you can apply to every game.' },
+  // Strategies (4)
   { id: 'u8MKyE9Qt8I', category: 'Strategies', level: 'All Levels', duration: '11:25', author: 'GothamChess', title: 'Chess Tips: How To Make a Plan', tip: 'Use imbalances, pawn breaks, and your worst piece to pick a real plan on every middlegame move.' },
   { id: '74D0PCKYfqU', category: 'Strategies', level: 'Intermediate', duration: '48:49', author: 'Pegasus Chess', title: 'The Complete Pawn Structure Guide', tip: 'Pawn skeletons dictate where pieces belong — understand IQPs, hanging pawns, and Carlsbad chains.' },
-  // Real-Life Historic Games
+  { id: 'A-HTpnOfVcE', category: 'Strategies', level: 'Intermediate', duration: '46:29', author: 'Daniel Naroditsky', title: 'Sideline Strategies & Developing Instincts', tip: 'Learn how to punish unusual setups using central tension and healthy piece activity.' },
+  { id: 'enR0ntHVjG8', category: 'Strategies', level: 'Advanced', duration: '49:13', author: 'Saint Louis Chess Club', title: 'Karpov & His Ruy Lopez Strategy', tip: 'GM Ben Finegold explores how world champion Anatoly Karpov squeezed opponents with quiet maneuvers.' },
+  // Real-Life Historic Games (6)
   { id: 'Z-2FpiEzeYI', category: 'Real Games', level: 'All Levels', duration: '5:45', author: 'agadmator', title: 'Paul Morphy\'s Opera Game (1858)', tip: 'The textbook example of rapid development, central control, and sacrificing material to open lines against an uncastled king.' },
   { id: 'AaKWUiiEHgA', category: 'Real Games', level: 'All Levels', duration: '7:12', author: 'agadmator', title: 'The Original Immortal Game (1851)', tip: 'Anderssen sacrificed both rooks and his queen to weave a stunning checkmating net with just minor pieces.' },
   { id: 'A82NI_42kgY', category: 'Real Games', level: 'Intermediate', duration: '10:57', author: 'agadmator', title: 'Game of the Century — Bobby Fischer (1956)', tip: 'At age 13, Fischer played 17...Be6!! sacrificing his queen to unleash a devastating windmill attack.' },
   { id: 'uDi6s89ooak', category: 'Real Games', level: 'Advanced', duration: '13:45', author: 'agadmator', title: 'Kasparov\'s Immortal Game (1999)', tip: 'A fearless rook sacrifice on d4 dragged Black\'s king all the way across the board into a mating hunt.' },
-  // Tactics
+  { id: 'lYqx12onV0A', category: 'Real Games', level: 'All Levels', duration: '7:18', author: 'Chess Feed', title: 'Fischer vs Spassky Game 6 (1972)', tip: 'A legendary World Championship masterpiece of positional harmony capped by a stunning kingside breakthrough.' },
+  { id: 'C5j6qjyY0MA', category: 'Real Games', level: 'Intermediate', duration: '20:50', author: 'Silicon Road', title: 'Deep Blue vs Kasparov Game 6 (1997)', tip: 'The historic human-vs-computer deciding game showing the devastating power of 8. Nxe6!' },
+  // Tactics (5)
   { id: 'MbMslp2WcI0', category: 'Tactics', level: 'Beginner', duration: '6:57', author: 'Chess Vibes', title: 'Forks, Pins & Skewers Guide', tip: 'Train your eyes to scan every check, capture, and threat on every single move.' },
   { id: '2KlDixnZMhM', category: 'Tactics', level: 'Beginner', duration: '5:19', author: 'ChessKid', title: 'The Skewer — Tactical Pattern', tip: 'A skewer forces a king or queen to step aside so you win the piece hiding behind it.' },
-  // Checkmates
+  { id: 'UjKCl8AqiLk', category: 'Tactics', level: 'Intermediate', duration: '45:47', author: 'Saint Louis Chess Club', title: 'Introduction to Tactical Motifs', tip: 'Spot recurring tactical combinations — deflection, overloading, back-rank threats, and discovered attacks.' },
+  { id: 'kcxBucFaosc', category: 'Tactics', level: 'Beginner', duration: '26:57', author: 'Chess Strategy', title: 'Tactics You Must Know (Fork, Pin, Skewer)', tip: 'Step-by-step exercises showing how to set up double attacks cleanly during real games.' },
+  { id: '5YxFKV0woi0', category: 'Tactics', level: 'Intermediate', duration: '21:33', author: 'John Bartholomew', title: 'Practical Chess Tactics Exercises', tip: 'Learn how to build tactical pattern recognition systematically instead of guessing.' },
+  // Checkmates (4)
   { id: 'iBZLU1FXhcI', category: 'Checkmates', level: 'Beginner', duration: '21:46', author: 'GothamChess', title: '6 Checkmate Patterns You Must Know', tip: 'Back-rank mate, smothered mate, and Anastasia\'s mate decide countless real games.' },
-  // Positional & Defense
+  { id: '_ijunCGyTmI', category: 'Checkmates', level: 'Intermediate', duration: '42:37', author: 'Saint Louis Chess Club', title: 'Checkmating Attacks (GM Ben Finegold)', tip: 'See how to open lines around the enemy king and bring every piece into the final mating attack.' },
+  { id: 'mFeTcZhTW5k', category: 'Checkmates', level: 'Beginner', duration: '39:39', author: 'Saint Louis Chess Club', title: 'Exploring Back-Rank Checkmate', tip: 'GM Yasser Seirawan teaches both how to deliver back-rank mates and how to create luft to prevent them.' },
+  { id: '2-7Spm8drQo', category: 'Checkmates', level: 'Intermediate', duration: '10:29', author: 'Arturs Neiksans', title: 'How to Win Queen vs Rook', tip: 'Master the technique to force the enemy king to the edge and separate it from its defending rook.' },
+  // Positional (4)
   { id: 'Qe6L7y3bdjM', category: 'Positional', level: 'Intermediate', duration: '36:52', author: 'Daniel Naroditsky', title: 'Forcing Positional Weaknesses', tip: 'Identify squares your opponent can no longer guard with a pawn — those outposts win games quietly.' },
+  { id: '049NnoR1LGE', category: 'Positional', level: 'Intermediate', duration: '45:38', author: 'Saint Louis Chess Club', title: 'Blocked Center Positions (GM Finegold)', tip: 'When the center is locked, redirect your plans to flank pawn breaks and maneuvering knights.' },
+  { id: 'o7M24gcivnw', category: 'Positional', level: 'Intermediate', duration: '26:57', author: 'GothamChess', title: 'How to Win Closed Chess Positions', tip: 'Stay patient, deny counterplay, and open the right file only after your pieces are fully positioned.' },
+  { id: 'mr0CJXDlT1Q', category: 'Positional', level: 'All Levels', duration: '48:46', author: 'John Bartholomew', title: 'Escaping Tough Positional Spots', tip: 'Evaluate structural damage honestly and fight for active piece placement instead of passive defense.' },
+  // Defense (4)
   { id: 'kQHOIgVhyow', category: 'Defense', level: 'Intermediate', duration: '1:08:39', author: 'Daniel Naroditsky', title: 'Mastering Transitions & Defense', tip: 'When under attack, calculate calmly to trade off your opponent\'s most dangerous attacking piece.' },
-  // Endgames
+  { id: 'hF7JCxBRPxY', category: 'Defense', level: 'All Levels', duration: '7:27', author: 'GothamChess', title: 'Chess Tips: How To Defend', tip: 'Stay calm when attacked — look for defenders, counter-threats, and key trading squares.' },
+  { id: 'lQ39XCTtN2s', category: 'Defense', level: 'Intermediate', duration: '55:58', author: 'John Bartholomew', title: 'Defend Patiently, Counterattack Fearlessly', tip: 'Hold critical weak points with minimal pieces so you are ready to strike back once the attack fizzles.' },
+  { id: 'oUhyUlyh1Fs', category: 'Defense', level: 'Intermediate', duration: '22:47', author: 'Daniel Naroditsky', title: 'Precision & Converting Tough Positions', tip: 'Minimize your opponent\'s counterplay before grabbing extra pawns or pushing for checkmate.' },
+  // Endgames (6)
   { id: 'mCsc24k-Q8M', category: 'Endgames', level: 'Beginner', duration: '21:15', author: 'GothamChess', title: 'Easy Chess Endgames: King & Pawns', tip: 'Learn opposition, key squares, and triangulation — the most valuable endgame points in chess.' },
   { id: 'YWh0XubB2aY', category: 'Endgames', level: 'Beginner', duration: '1:02:41', author: 'Saint Louis Chess Club', title: 'The Endgame | Beginner Breakdown', tip: 'Activate your king immediately in the endgame — it becomes a powerful attacking piece.' },
   { id: 'PLUu9hXOpLQ', category: 'Endgames', level: 'Intermediate', duration: '44:12', author: 'Saint Louis Chess Club', title: 'King & Pawn Endgames Breakdown', tip: 'Master the rule of the square and opposition to convert winning pawn endings effortlessly.' },
-  // Calculation & Traps
+  { id: 'iyl_vVXeFuI', category: 'Endgames', level: 'Intermediate', duration: '48:00', author: 'Daniel Naroditsky', title: 'Pawn Breakthroughs & Endgame Principles', tip: 'Create an unstoppable passed pawn by sacrificing one pawn to clear the path for another.' },
+  { id: 'PVwl3DyOXiM', category: 'Endgames', level: 'Intermediate', duration: '19:23', author: 'John Bartholomew', title: 'Know Your Rook Endings!', tip: 'Lucena, Philidor, and keeping your rook active save or win half of all practical chess games.' },
+  { id: 'NRDTwj1ha_w', category: 'Endgames', level: 'Advanced', duration: '28:11', author: 'Chess Vibes', title: 'Queen vs Rook Endgame Practice', tip: 'Watch practical technique against Stockfish on separating the rook from its king safely.' },
+  // Calculation (4)
   { id: 'iuNHBypLG_4', category: 'Calculation', level: 'Advanced', duration: '45:00', author: 'Daniel Naroditsky', title: 'Grandmaster Puzzle Calculation & Tips', tip: 'List candidate moves first, then always calculate the opponent\'s toughest defense.' },
+  { id: '9Ga9dP3bvN8', category: 'Calculation', level: 'Intermediate', duration: '32:02', author: 'GothamChess', title: 'How To Calculate In Chess', tip: 'Build a repeatable calculation tree starting with checks, captures, and forcing threats.' },
+  { id: 'Ng1Wj87dWHk', category: 'Calculation', level: 'Advanced', duration: '1:05:23', author: 'Saint Louis Chess Club', title: 'Calculate & Evaluate Like a GM', tip: 'GM Emilio Cordova demonstrates how to visualize 4+ moves ahead without losing track of tactics.' },
+  { id: 'uivPu0YAEoI', category: 'Calculation', level: 'Intermediate', duration: '6:36', author: 'John Bartholomew', title: 'Real-Time Blitz Calculation', tip: 'See how a master prioritizes candidate moves accurately even when the clock is ticking down.' },
+  // Traps (5)
   { id: 'T2X5JLBwuJE', category: 'Traps', level: 'Intermediate', duration: '1:09:51', author: 'Eric Rosen', title: 'Winning Quickly with Tricks & Traps', tip: 'Spot clever tactical traps while making sure every move stays sound if your opponent declines.' },
+  { id: 'fotEfEXL60o', category: 'Traps', level: 'Beginner', duration: '39:02', author: 'GothamChess', title: '10 Chess Traps to Win Fast', tip: 'Learn the most common opening pitfalls so you can both set them safely and never fall for them.' },
+  { id: 'YCB4_Fj0WKQ', category: 'Traps', level: 'All Levels', duration: '10:34', author: 'Chess Explained', title: '8 Deadly Opening Traps to Know', tip: 'Recognizing classic tactical snares early protects your rating against aggressive opponents.' },
+  { id: 'Flgu9C7pgp8', category: 'Traps', level: 'Beginner', duration: '8:34', author: 'Chess Vibes', title: '6 Quick-Win Traps Strong Players Fell For', tip: 'Even experienced players drop games to subtle back-rank and deflection traps in the opening.' },
+  { id: 'eIecRRl1cfc', category: 'Traps', level: 'Intermediate', duration: '6:13', author: 'Eric Rosen', title: 'Top 10 Best Stafford Gambit Traps', tip: 'Explore sharp tactical mating ideas — and learn how to refute unsound gambits cleanly as White.' },
 ];
 
 export const TIPS = [
