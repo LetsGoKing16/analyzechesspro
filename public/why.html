@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0c0f14" />
+  <meta name="description" content="Why AnalyzeChessPro's AI analysis studio helps chess players improve faster — featuring a live What-If demonstration board, plain-English AI Coach, Stockfish 19 NNUE, private saved games, and live US Chess lookup." />
+  <title>Why AnalyzeChessPro — Smarter AI Chess Analysis</title>
+  <link rel="icon" href="/pieces/cburnett/wN.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    body { height: auto; overflow-y: auto; }
+    .pub-wrap { min-height: 100dvh; display: flex; flex-direction: column; }
+    .pub-nav {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 14px clamp(18px, 5vw, 56px);
+      background: rgba(10, 12, 16, 0.88); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .pub-brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 17px; }
+    .pub-brand img { width: 30px; height: 30px; }
+    .pub-links { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .pub-links a { color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; }
+    .pub-links a:hover, .pub-links a.cur { color: var(--text); }
+
+    .pub-main { flex: 1; width: min(1080px, 100%); margin: 0 auto; padding: 48px clamp(18px, 4vw, 32px) 64px; display: flex; flex-direction: column; gap: 44px; }
+    .hero { text-align: center; max-width: 780px; margin: 0 auto; }
+    .hero-kicker {
+      display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 11px; font-weight: 800;
+      letter-spacing: 0.08em; text-transform: uppercase; color: #a1e56b;
+      background: var(--accent-dim); border: 1px solid rgba(120, 184, 71, 0.35); margin-bottom: 16px;
+    }
+    .hero h1 { font-size: clamp(32px, 5vw, 50px); font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; margin-bottom: 14px; }
+    .hero p { color: #a9b3c4; font-size: 16px; line-height: 1.6; margin: 0 auto 24px; max-width: 640px; }
+    .hero-cta { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .cta-btn {
+      display: inline-flex; align-items: center; justify-content: center; padding: 11px 22px;
+      border-radius: 10px; font-weight: 700; font-size: 14.5px; text-decoration: none;
+      background: linear-gradient(180deg, #86c754, #68a538); color: #0a1405;
+      border: 1px solid #93d461; box-shadow: 0 4px 18px rgba(120, 184, 71, 0.28);
+    }
+    .cta-btn:hover { background: linear-gradient(180deg, #94d462, #73b242); }
+    .cta-ghost {
+      display: inline-flex; align-items: center; justify-content: center; padding: 11px 20px;
+      border-radius: 10px; font-weight: 600; font-size: 14.5px; text-decoration: none;
+      background: var(--surface2); color: var(--text); border: 1px solid var(--border-strong);
+    }
+    .cta-ghost:hover { background: var(--surface3); }
+
+    .benefit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .b-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+      display: flex; flex-direction: column; gap: 8px;
+      transition: transform 0.18s var(--ease), border-color 0.18s var(--ease);
+    }
+    .b-card:hover { transform: translateY(-2px); border-color: rgba(120, 184, 71, 0.4); }
+    .b-ic {
+      width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center;
+      background: var(--accent-dim); border: 1px solid rgba(120, 184, 71, 0.35);
+      color: #a1e56b; font-weight: 800; font-size: 15px;
+    }
+    .b-card h2 { font-size: 17px; font-weight: 800; }
+    .b-card p { margin: 0; color: #b4bdd0; font-size: 13.5px; line-height: 1.55; }
+
+    .cmp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 24px; }
+    .cmp-card h2 { font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+    .cmp-card > p { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+    .cmp-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .cmp-table th, .cmp-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); text-align: left; }
+    .cmp-table th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .cmp-table th.pro-col, .cmp-table td.pro-col { color: #eef5e9; background: rgba(120, 184, 71, 0.06); font-weight: 600; }
+    .cmp-table td.yes { color: #9be066; }
+    .cmp-table td.no { color: var(--muted); }
+
+    .workflow { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .wf-step { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .wf-num { font-family: 'JetBrains Mono', monospace; color: var(--cyan); font-weight: 800; font-size: 12px; margin-bottom: 6px; }
+    .wf-step h3 { font-size: 15px; margin-bottom: 4px; }
+    .wf-step p { margin: 0; font-size: 12.5px; color: #b4bdd0; line-height: 1.5; }
+
+    .cta-band {
+      background: linear-gradient(135deg, rgba(120, 184, 71, 0.16), rgba(38, 194, 163, 0.08));
+      border: 1px solid rgba(120, 184, 71, 0.35); border-radius: 16px;
+      padding: 32px 24px; text-align: center;
+    }
+    .cta-band h2 { font-size: 24px; font-weight: 800; margin-bottom: 8px; }
+    .cta-band p { margin: 0 auto 18px; color: #c7d1dc; max-width: 520px; }
+
+    .pub-foot {
+      padding: 20px clamp(18px, 5vw, 56px); border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .pub-foot a { color: var(--muted); text-decoration: none; }
+    .pub-foot a:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="pub-wrap">
+    <header class="pub-nav">
+      <a class="pub-brand" href="/"><img src="/pieces/cburnett/wN.svg" alt="AnalyzeChessPro" /> AnalyzeChessPro</a>
+      <nav class="pub-links">
+        <a href="/why.html" class="cur">Why AnalyzeChessPro</a>
+        <a href="/privacy.html">Privacy &amp; Legal</a>
+        <a href="/" class="cta-ghost" style="padding:7px 14px;font-size:13px">Open App →</a>
+      </nav>
+    </header>
+
+    <main class="pub-main">
+      <section class="hero">
+        <span class="hero-kicker">Built for real improvement</span>
+        <h1>See <em>why</em> a move wins — not just a number.</h1>
+        <p>Most analysis tools hand you a bare evaluation score and a wall of notation. AnalyzeChessPro pairs a fast in-browser Stockfish 19 engine with a plain-English AI Coach and a live second chessboard that shows exactly how better moves unfold.</p>
+        <div class="hero-cta">
+          <a href="/" class="cta-btn">Start Analyzing Free →</a>
+          <a href="#compare" class="cta-ghost">See the Benefits</a>
+        </div>
+      </section>
+
+      <section class="benefit-grid">
+        <article class="b-card">
+          <div class="b-ic">2×</div>
+          <h2>Side-by-Side What-If Board</h2>
+          <p>Whenever you make a mistake or inspect a critical moment, a dedicated second chessboard demonstrates what would have happened along the stronger line. Step forward, auto-play, click any move pill, or apply it straight onto your main board.</p>
+        </article>
+        <article class="b-card">
+          <div class="b-ic">AI</div>
+          <h2>Plain-English Coaching Explanations</h2>
+          <p>Instead of leaving you guessing what "+2.4" means, the AI Coach breaks down the concrete reasons — hanging pieces, forks, forced checkmates, king safety, castling, centralization, development, and material swings.</p>
+        </article>
+        <article class="b-card">
+          <div class="b-ic">⚡</div>
+          <h2>Instant Stockfish 19 NNUE + Separate Threat View</h2>
+          <p>The engine runs directly inside your browser with no server queue delays. Run up to 5 live MultiPV lines, customize depth up to infinite (∞), and toggle a separate red opponent-threat arrow without interrupting your main search.</p>
+        </article>
+        <article class="b-card">
+          <div class="b-ic">★</div>
+          <h2>Complete Learning Loop</h2>
+          <p>Turn every review into real rating gains with White &amp; Black accuracy gauges, estimated performance rating, Opening / Middlegame / Endgame breakdowns, interactive <b>Retry Mistakes</b> puzzles, and phase-matched coaching videos right below the board.</p>
+        </article>
+        <article class="b-card">
+          <div class="b-ic">💾</div>
+          <h2>Private Auto-Saved Match History</h2>
+          <p>Every player gets their own private account. Games you import, analyze, or review auto-save with their full accuracy report, evaluation graph, and Key Moments so you can reopen or delete them anytime in one click.</p>
+        </article>
+        <article class="b-card">
+          <div class="b-ic">♟</div>
+          <h2>All-in-One Chess Workspace</h2>
+          <p>Play vs Stockfish (8 levels), Pass &amp; Play locally, or challenge friends online with room codes and clocks — then jump straight into deep review, look up official US Chess ratings &amp; rating history, and locate upcoming tournaments.</p>
+        </article>
+      </section>
+
+      <section class="cmp-card" id="compare">
+        <h2>Why players prefer AnalyzeChessPro</h2>
+        <p>Focused on clarity, speed, and helping you actually understand positions rather than just reading engine digits.</p>
+        <div class="table-wrap">
+          <table class="cmp-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th class="pro-col">AnalyzeChessPro</th>
+                <th>Typical Analysis Tools</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Demonstrates alternative lines on a second board</td>
+                <td class="pro-col yes">✓ Built-in auto-playing What-If board</td>
+                <td class="no">Text notation only — requires replacing main board</td>
+              </tr>
+              <tr>
+                <td>Explains <em>why</em> a move was better or wrong</td>
+                <td class="pro-col yes">✓ Plain-English tactical &amp; positional coach</td>
+                <td class="no">Often shows only raw centipawn numbers</td>
+              </tr>
+              <tr>
+                <td>Live engine speed &amp; flexibility</td>
+                <td class="pro-col yes">✓ In-browser Stockfish 19 · up to 5 PV lines &amp; ∞ depth</td>
+                <td class="no">Shared queues, capped lines, or slow turnarounds</td>
+              </tr>
+              <tr>
+                <td>Opponent threat arrow without slowing main line</td>
+                <td class="pro-col yes">✓ Dedicated second engine worker (press T)</td>
+                <td class="no">Pauses or restarts the main analysis</td>
+              </tr>
+              <tr>
+                <td>Saved past analyses with full restored reports</td>
+                <td class="pro-col yes">✓ Auto-saved per private account, instant reload</td>
+                <td class="no">Often lost on refresh or re-analyzed from scratch</td>
+              </tr>
+              <tr>
+                <td>Curated videos &amp; tips matched to game phase</td>
+                <td class="pro-col yes">✓ Integrated directly below the analysis board</td>
+                <td class="no">Separate pages or cluttered ads</td>
+              </tr>
+              <tr>
+                <td>Official US Chess ratings &amp; tournament finder</td>
+                <td class="pro-col yes">✓ Built right into the same workspace</td>
+                <td class="no">Requires juggling multiple websites</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h2 style="font-size:22px;font-weight:800;margin-bottom:14px">How a typical session works</h2>
+        <div class="workflow">
+          <div class="wf-step"><div class="wf-num">STEP 01</div><h3>Play or Import</h3><p>Finish a match vs friends or AI, drop in a <code>.pgn</code> file, or open a classic master game.</p></div>
+          <div class="wf-step"><div class="wf-num">STEP 02</div><h3>Run Review</h3><p>Stockfish grades every move with accuracy %, phase scores, and highlights Key Moments.</p></div>
+          <div class="wf-step"><div class="wf-num">STEP 03</div><h3>Watch the What-If</h3><p>Read the AI Coach explanation and step through the better move on the second chessboard.</p></div>
+          <div class="wf-step"><div class="wf-num">STEP 04</div><h3>Fix Your Leaks</h3><p>Practice your mistakes with interactive puzzles and watch targeted tips matched to the phase.</p></div>
+        </div>
+      </section>
+
+      <section class="cta-band">
+        <h2>Ready to analyze smarter?</h2>
+        <p>Create your free private account in seconds and start saving your games with full AI Coach and What-If analysis.</p>
+        <a href="/" class="cta-btn">Launch AnalyzeChessPro →</a>
+      </section>
+    </main>
+
+    <footer class="pub-foot">
+      <span>© 2026 AnalyzeChessPro · All Rights Reserved.</span>
+      <div class="pub-links">
+        <a href="/why.html">Why AnalyzeChessPro</a>
+        <a href="/privacy.html">Privacy Policy &amp; Terms</a>
+        <a href="/">Open App</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

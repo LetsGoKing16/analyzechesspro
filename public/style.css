@@ -919,6 +919,17 @@ kbd { background: var(--surface3); border: 1px solid var(--border-strong); borde
   justify-content: center; align-items: center; gap: 8px; font-size: 12px; color: var(--muted);
 }
 .auth-footer .dot-sep { opacity: 0.45; }
+.foot-link { color: #9be066; text-decoration: none; font-weight: 600; }
+.foot-link:hover { text-decoration: underline; color: #b7f287; }
+.auth-learn-more { margin-top: 22px; }
+.why-pill-link {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; border-radius: 999px;
+  background: rgba(120, 184, 71, 0.12); border: 1px solid rgba(120, 184, 71, 0.38);
+  color: #a1e56b; font-size: 13px; font-weight: 700; text-decoration: none;
+  transition: background 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.why-pill-link:hover { background: rgba(120, 184, 71, 0.22); transform: translateX(2px); }
+.rail-util { text-decoration: none; }
 .legal-body { max-width: 520px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; }
 .legal-body h3 { font-size: 14px; color: var(--text); margin-top: 4px; }
 .legal-body p { margin: 0; }

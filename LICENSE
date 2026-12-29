@@ -1,0 +1,14 @@
+Copyright (c) 2026 AnalyzeChessPro. All Rights Reserved.
+
+Proprietary Notice:
+All original source code, UI designs, layouts, AI Coach explanations, What-If
+demonstration workflows, branding, and content in this repository are the
+exclusive property of AnalyzeChessPro.
+
+No permission is granted to copy, clone, mirror, redistribute, resell, or
+create derivative applications or services from AnalyzeChessPro without prior
+written permission from the owner.
+
+Third-party open-source dependencies (such as stockfish, chess.js, ws, and
+open vector chess piece sets) remain subject to their respective original
+licenses.

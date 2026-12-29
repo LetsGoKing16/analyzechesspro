@@ -35,6 +35,9 @@
           <div class="perk"><span class="perk-ic">★</span><div><b>Auto-Saved Past Analyses</b><br /><span class="muted small">Every analyzed game stays in your account — reopen or delete anytime.</span></div></div>
           <div class="perk"><span class="perk-ic">♟</span><div><b>US Chess &amp; Online Play</b><br /><span class="muted small">Live ratings, tournament finder, and real-time games with friends.</span></div></div>
         </div>
+        <div class="auth-learn-more">
+          <a href="/why.html" class="why-pill-link">Why AnalyzeChessPro is better →</a>
+        </div>
       </div>
 
       <div class="auth-card">
@@ -80,13 +83,11 @@
       </div>
     </div>
     <footer class="auth-footer">
-      <span>© 2026 AnalyzeChessPro</span>
+      <span>© 2026 AnalyzeChessPro · All Rights Reserved</span>
       <span class="dot-sep">·</span>
-      <span>Powered by Stockfish 19 NNUE</span>
+      <a href="/why.html" class="foot-link">Why AnalyzeChessPro</a>
       <span class="dot-sep">·</span>
-      <span>US Chess public data</span>
-      <span class="dot-sep">·</span>
-      <button type="button" class="link-btn small" onclick="document.getElementById('legalDialog').showModal()">Privacy &amp; Terms</button>
+      <a href="/privacy.html" class="foot-link">Privacy Policy &amp; Terms</a>
     </footer>
   </div>
 
@@ -130,6 +131,9 @@
         <button type="button" class="rail-util" id="shortcutsBtn" title="Keyboard shortcuts">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/></svg>
         </button>
+        <a class="rail-util" href="/why.html" title="Why AnalyzeChessPro" aria-label="Why AnalyzeChessPro">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </a>
         <button type="button" class="rail-util" id="settingsBtn" title="Board &amp; piece themes">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
@@ -603,7 +607,11 @@
       <div class="acct-stat"><span class="mono" id="acctPlayedCount">0</span><span class="muted small">Played Games</span></div>
     </div>
     <p class="muted small" style="margin:10px 0 14px">Your saved analysis games, review reports, played matches, board theme, and US Chess profile are private to this account.</p>
-    <div class="btn-row" style="justify-content:flex-end">
+    <div class="btn-row" style="justify-content:space-between;align-items:center">
+      <div style="display:flex;gap:12px;font-size:12px">
+        <a href="/why.html" class="foot-link">Why Us</a>
+        <a href="/privacy.html" class="foot-link">Privacy &amp; Legal</a>
+      </div>
       <button type="button" id="logoutBtn" class="danger-btn">Log Out</button>
     </div>
   </dialog>
