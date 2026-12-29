@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en" data-board="green">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0c0f14" />
+  <meta name="description" content="Chess Lab — Free AI chess analysis studio powered by Stockfish 19, interactive What-If coach board, online multiplayer, video lessons, and live US Chess ratings &amp; tournaments." />
+  <meta property="og:title" content="Chess Lab — AI Analysis Studio, Online Play &amp; US Chess" />
+  <meta property="og:description" content="Analyze every move with Stockfish 19, watch What-If alternatives, save your past games, play friends online, and look up official US Chess ratings and tournaments." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Chess Lab — AI Chess Analysis Studio" />
+  <meta name="twitter:description" content="Stockfish 19 game review, AI Coach with What-If board, online chess, and live US Chess ratings &amp; tournaments." />
+  <title>Chess Lab — Official AI Analysis Studio, Play &amp; US Chess</title>
+  <link rel="icon" href="/pieces/cburnett/wN.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ============================ LOGIN / SIGN UP GATE ============================ -->
+  <div class="auth-gate" id="authGate" hidden>
+    <div class="auth-backdrop"></div>
+    <div class="auth-shell">
+      <div class="auth-showcase">
+        <div class="auth-brand">
+          <div class="auth-logo"><img src="/pieces/cburnett/wN.svg" alt="Chess Lab" width="38" height="38" draggable="false" /></div>
+          <span>Chess Lab</span>
+        </div>
+        <h1>Your personal AI chess studio.</h1>
+        <p class="auth-lead">Every player gets their own private workspace. Analyze matches with Stockfish 19, watch What-If alternatives, save every past analysis, play friends online, and track your US Chess ratings.</p>
+        <div class="auth-perks">
+          <div class="perk"><span class="perk-ic">AI</span><div><b>AI Coach &amp; What-If Board</b><br /><span class="muted small">See the best move, why it wins, and play out the alternative.</span></div></div>
+          <div class="perk"><span class="perk-ic">★</span><div><b>Auto-Saved Past Analyses</b><br /><span class="muted small">Every analyzed game stays in your account — reopen or delete anytime.</span></div></div>
+          <div class="perk"><span class="perk-ic">♟</span><div><b>US Chess &amp; Online Play</b><br /><span class="muted small">Live ratings, tournament finder, and real-time games with friends.</span></div></div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs" id="gateTabs" role="tablist">
+          <button type="button" role="tab" data-gmode="login" aria-selected="true">Log In</button>
+          <button type="button" role="tab" data-gmode="signup" aria-selected="false">Create Account</button>
+        </div>
+
+        <form id="gateLoginForm" class="auth-form" autocomplete="on">
+          <label>Username or Email
+            <input id="gateLoginId" required placeholder="you@example.com or username" autocomplete="username" />
+          </label>
+          <label>Password
+            <div class="pw-wrap">
+              <input id="gateLoginPw" type="password" required placeholder="Enter your password" autocomplete="current-password" />
+              <button type="button" class="pw-eye" data-eye="gateLoginPw" aria-label="Show password">Show</button>
+            </div>
+          </label>
+          <div class="auth-error" id="gateError" role="alert"></div>
+          <button type="submit" class="primary full-w auth-submit" id="gateLoginSubmit">Log In to Chess Lab</button>
+        </form>
+
+        <form id="gateSignupForm" class="auth-form" autocomplete="on" hidden>
+          <label>Username
+            <input id="gateSignupUser" required minlength="3" maxlength="24" placeholder="e.g. knight_master" autocomplete="username" />
+          </label>
+          <label>Email
+            <input id="gateSignupEmail" type="email" required placeholder="you@example.com" autocomplete="email" />
+          </label>
+          <label>Password
+            <div class="pw-wrap">
+              <input id="gateSignupPw" type="password" required minlength="6" placeholder="At least 6 characters" autocomplete="new-password" />
+              <button type="button" class="pw-eye" data-eye="gateSignupPw" aria-label="Show password">Show</button>
+            </div>
+          </label>
+          <div class="auth-error" id="gateSignupError" role="alert"></div>
+          <button type="submit" class="primary full-w auth-submit" id="gateSignupSubmit">Create Free Account</button>
+        </form>
+
+        <div class="auth-switch-note" id="gateSwitchNote">
+          New to Chess Lab? <button type="button" class="link-btn" id="gateToSignup">Create an account</button>
+        </div>
+      </div>
+    </div>
+    <footer class="auth-footer">
+      <span>© 2026 Chess Lab</span>
+      <span class="dot-sep">·</span>
+      <span>Powered by Stockfish 19 NNUE</span>
+      <span class="dot-sep">·</span>
+      <span>US Chess public data</span>
+      <span class="dot-sep">·</span>
+      <button type="button" class="link-btn small" onclick="document.getElementById('legalDialog').showModal()">Privacy &amp; Terms</button>
+    </footer>
+  </div>
+
+  <div class="app-shell" id="appShell" hidden>
+    <!-- ============================ APP RAIL ============================ -->
+    <aside class="rail" aria-label="Main navigation">
+      <div class="rail-brand" title="Chess Lab Studio">
+        <img src="/pieces/cburnett/wN.svg" alt="Chess Lab" width="32" height="32" draggable="false" />
+      </div>
+
+      <nav class="rail-nav">
+        <button type="button" class="rail-btn active" data-tab="analyze" aria-current="page" title="AI Analysis Studio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 12l2-2 2 2 3-3"/></svg>
+          <span>Analyze</span>
+        </button>
+        <button type="button" class="rail-btn" data-tab="play" aria-current="false" title="Play Chess">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1" fill="currentColor" fill-opacity="0.25"/></svg>
+          <span>Play</span>
+        </button>
+        <button type="button" class="rail-btn" data-tab="learn" aria-current="false" title="Videos, Tips &amp; Tricks">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 16 12 10 15 10 9" fill="currentColor"/></svg>
+          <span>Learn</span>
+        </button>
+        <button type="button" class="rail-btn" data-tab="ratings" aria-current="false" title="US Chess Ratings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg>
+          <span>Ratings</span>
+        </button>
+        <button type="button" class="rail-btn" data-tab="tournaments" aria-current="false" title="US Chess Tournaments">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1 0-4h2"/><path d="M18 9h2a2 2 0 0 0 0-4h-2"/><path d="M6 5h12v5a6 6 0 0 1-12 0V5Z"/><path d="M12 16v4"/><path d="M8 20h8"/></svg>
+          <span>Events</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <button type="button" class="my-chip" id="myChip" title="View your saved US Chess profile" hidden></button>
+        <button type="button" class="rail-util acct-rail-btn" id="accountBtn" title="Your account"></button>
+        <button type="button" class="rail-util" id="soundToggle" title="Mute sounds" aria-pressed="true">
+          <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+        </button>
+        <button type="button" class="rail-util" id="shortcutsBtn" title="Keyboard shortcuts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h8"/></svg>
+        </button>
+        <button type="button" class="rail-util" id="settingsBtn" title="Board &amp; piece themes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============================ WORKSPACE ============================ -->
+    <main class="workspace">
+      <!-- ==================== ANALYZE STUDIO (PRIMARY) ==================== -->
+      <section class="view view-analyze active" id="view-analyze">
+        <div class="analyze-main">
+          <!-- Center-left: Main interactive game board + inline board picker + Videos strip -->
+          <div class="stage">
+            <div class="board-stack">
+              <div class="player-strip" id="aBarTop">
+                <div class="p-left"><span class="p-swatch b"></span><span class="p-name-txt">Black</span><span class="p-turn"></span></div>
+                <div class="p-cap"></div>
+              </div>
+
+              <div class="board-frame">
+                <div class="evalbar" id="aEvalBar" title="Stockfish evaluation">
+                  <div class="evalbar-fill"></div>
+                  <span class="evalbar-text mono">0.0</span>
+                </div>
+                <div class="board" id="aBoard"></div>
+              </div>
+
+              <div class="player-strip" id="aBarBottom">
+                <div class="p-left"><span class="p-swatch w"></span><span class="p-name-txt">White</span><span class="p-turn"></span></div>
+                <div class="p-cap"></div>
+              </div>
+
+              <div class="transport-bar">
+                <div class="nav-group">
+                  <button type="button" id="aNavStart" data-nav="start" title="First move (Home)">⏮</button>
+                  <button type="button" id="aNavPrev" data-nav="prev" title="Previous move (←)">◀</button>
+                  <button type="button" id="aNavNext" data-nav="next" title="Next move (→)">▶</button>
+                  <button type="button" id="aNavEnd" data-nav="end" title="Last move (End)">⏭</button>
+                </div>
+                <div class="tool-group">
+                  <button type="button" id="aPlayBest" class="tool-btn accent-subtle" title="Play engine best move (Space)">⚡ Best</button>
+                  <button type="button" id="aThreatBtn" class="tool-btn" title="Show opponent's threat (T)">⚠ Threat</button>
+                  <button type="button" id="aArrowsBtn" class="tool-btn is-on" title="Toggle engine arrows">↗ Arrows</button>
+                  <button type="button" id="aFlip" class="tool-btn" title="Flip board (F)">⇅</button>
+                  <button type="button" id="aOpenEditor" class="tool-btn" title="Set up custom position">⊞</button>
+                  <button type="button" id="aNew" class="tool-btn" title="New blank board">＋</button>
+                </div>
+              </div>
+
+              <!-- Quick 1-click board style switcher -->
+              <div class="quick-board-row">
+                <span class="qb-label">Board</span>
+                <div class="qb-swatches" id="aBoardThemes" role="group" aria-label="Choose board theme"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Contextual Videos, Tips & Tricks Strip -->
+          <div class="tips-strip">
+            <div class="tips-strip-head">
+              <span class="ts-title">🎬 Videos, Tips &amp; Tricks</span>
+              <button type="button" class="mini-link" id="aMoreVids">Browse all lessons →</button>
+            </div>
+            <div class="tips-strip-list" id="aTipsStrip"></div>
+          </div>
+        </div>
+
+        <!-- Middle Column: AI COACH + SECOND "WHAT IF" DEMONSTRATION BOARD -->
+        <aside class="coach-col" aria-label="AI Coach and What-If Board">
+          <div class="coach-card" id="aCoachCard" data-tone="good">
+            <div class="coach-header">
+              <div class="coach-avatar">AI</div>
+              <div>
+                <div class="coach-title">AI Chess Coach</div>
+                <div class="coach-sub">Best move &amp; why</div>
+              </div>
+            </div>
+            <div id="aCoachBody" class="coach-body">
+              <div class="muted small">Waiting for Stockfish 19…</div>
+            </div>
+          </div>
+
+          <div class="whatif-card">
+            <div class="wi-head">
+              <div>
+                <div class="wi-kicker" id="wiBadge">WHAT IF / BEST LINE</div>
+                <div class="wi-title" id="wiLabel">Loading best continuation…</div>
+              </div>
+              <span class="wi-step mono" id="wiStepLbl">0/0</span>
+            </div>
+
+            <div class="wi-board-wrap">
+              <div class="board wi-board" id="wiBoard"></div>
+            </div>
+
+            <div class="wi-controls">
+              <button type="button" id="wiPrev" title="Previous demo step">◀</button>
+              <button type="button" id="wiPlay" class="wi-play-btn" title="Auto-play what-if line">▶ Play</button>
+              <button type="button" id="wiNext" title="Next demo step">▶</button>
+              <button type="button" id="wiApply" class="mini-btn primary" title="Play this line on the main board">Apply</button>
+            </div>
+
+            <div class="wi-moves" id="wiMoves"></div>
+          </div>
+        </aside>
+
+        <!-- Right Column: Engine Lines + Moves / Review / Import Inspector -->
+        <aside class="inspector">
+          <div class="engine-panel">
+            <div class="eng-top">
+              <div class="eval-hero">
+                <span class="eval-big mono" id="aEvalBig">—</span>
+                <div class="eval-meta">
+                  <div class="opening-pill" id="aOpening"><span class="eco-code">START</span> Starting position</div>
+                  <div class="engine-status mono" id="aStatus">Initializing Stockfish 19…</div>
+                </div>
+              </div>
+              <label class="switch" title="Toggle Stockfish engine (A)">
+                <input type="checkbox" id="aEngineOn" checked />
+                <span></span>
+              </label>
+            </div>
+
+            <div class="wdl-bar" title="Estimated winning chances">
+              <div class="wdl-fill" id="aWdlFill" style="width:50%"></div>
+            </div>
+            <div class="eng-subrow">
+              <span class="wdl-label" id="aWdlLabel">White to move</span>
+              <div class="eng-controls">
+                <label>Depth <select id="aDepth"><option>14</option><option selected>18</option><option>22</option><option>26</option><option value="99">∞</option></select></label>
+                <label>Lines <select id="aMultiPv"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label>
+              </div>
+            </div>
+
+            <div class="best-move" id="aBest">Loading Stockfish 19…</div>
+            <div class="lines" id="aLines"></div>
+          </div>
+
+          <div class="inspector-tabs" id="aInspectorTabs" role="tablist" aria-label="Analysis inspector">
+            <button type="button" role="tab" data-itab="moves" aria-selected="true">Moves</button>
+            <button type="button" role="tab" data-itab="review" aria-selected="false">Review <span class="tab-dot" id="aReviewDot" hidden></span></button>
+            <button type="button" role="tab" data-itab="saved" aria-selected="false">Saved <span class="saved-count" id="aSavedCount" hidden>0</span></button>
+            <button type="button" role="tab" data-itab="import" aria-selected="false">Import</button>
+          </div>
+
+          <div class="inspector-body">
+            <div class="ipanel" data-ipanel="moves">
+              <div class="moves" id="aMoves"></div>
+            </div>
+
+            <div class="ipanel" data-ipanel="review" hidden>
+              <div id="aReviewSummary">
+                <div class="empty-review">
+                  <div class="empty-icon">★</div>
+                  <h4>Deep Game Review</h4>
+                  <p>Analyze every move to see Accuracy %, Estimated Rating, Key Moments, Mistakes, and live What-If demonstrations.</p>
+                  <button type="button" class="primary" onclick="document.getElementById('aReview').click()">Run Game Review</button>
+                </div>
+              </div>
+              <div id="aGraph" class="graph-wrap" hidden></div>
+              <div id="aPhaseCard" class="phase-card" hidden></div>
+              <div id="aStageCoachCard" class="phase-card" hidden></div>
+              <div id="aKeyMoments" class="moments-card"></div>
+            </div>
+
+            <div class="ipanel" data-ipanel="saved" hidden>
+              <input id="aSavedSearch" class="saved-search" placeholder="Search past analysis games…" autocomplete="off" />
+              <div id="aSavedList" class="saved-list"></div>
+            </div>
+
+            <div class="ipanel" data-ipanel="import" hidden>
+              <div class="import-section">
+                <div class="dropzone" id="aDropZone">
+                  <input type="file" id="aFileInput" accept=".pgn,.txt" hidden />
+                  <span>Drop a <b>.pgn</b> file here or click to browse</span>
+                </div>
+                <textarea id="aImport" rows="3" placeholder="Paste any PGN game or FEN position…"></textarea>
+                <div class="btn-row">
+                  <button type="button" id="aLoad" class="primary">Load</button>
+                  <button type="button" id="aCopyPgn">Copy PGN</button>
+                  <button type="button" id="aCopyFen">Copy FEN</button>
+                </div>
+                <div id="aImportMsg" class="muted small"></div>
+              </div>
+              <div class="samples-section">
+                <h4>Classic Master Games</h4>
+                <div id="aSampleGames" class="sample-grid"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector-footer analyze-footer">
+            <button type="button" id="aSaveBtn" class="save-cta" title="Save this analysis to your account">Save</button>
+            <button type="button" id="aReview" class="primary review-cta">★ Review Game</button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ============================ PLAY VIEW ============================ -->
+      <section class="view view-board" id="view-play">
+        <div class="stage">
+          <div class="board-stack">
+            <div class="player-strip" id="pTop">
+              <div class="p-left"><span class="p-swatch b"></span><span class="p-name-txt">Black</span><span class="p-turn"></span><span class="conn-dot" hidden></span></div>
+              <div class="p-right"><div class="p-cap"></div><span class="clock mono"></span></div>
+            </div>
+
+            <div class="board-frame no-eval">
+              <div class="board" id="pBoard"></div>
+            </div>
+
+            <div class="player-strip" id="pBottom">
+              <div class="p-left"><span class="p-swatch w"></span><span class="p-name-txt">White</span><span class="p-turn"></span><span class="conn-dot" hidden></span></div>
+              <div class="p-right"><div class="p-cap"></div><span class="clock mono"></span></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="inspector">
+          <div class="panel-pad">
+            <div class="seg" id="pMode">
+              <button type="button" data-mode="computer" class="active">vs Computer</button>
+              <button type="button" data-mode="local">Pass &amp; Play</button>
+              <button type="button" data-mode="online">Online</button>
+            </div>
+
+            <div class="mode-panel" data-panel="computer">
+              <label>Engine Strength
+                <select id="pLevel">
+                  <option value="1">1 — Beginner (~800)</option><option value="2">2 — Novice (~1100)</option>
+                  <option value="3" selected>3 — Club (~1400)</option><option value="4">4 — Intermediate (~1700)</option>
+                  <option value="5">5 — Advanced (~2000)</option><option value="6">6 — Expert (~2300)</option>
+                  <option value="7">7 — Master (~2600)</option><option value="8">8 — Full strength</option>
+                </select>
+              </label>
+              <label>Play as
+                <select id="pColor"><option value="w">White</option><option value="b">Black</option><option value="r">Random</option></select>
+              </label>
+              <button type="button" class="primary full-w" id="pStartCpu">Start Game</button>
+            </div>
+
+            <div class="mode-panel" data-panel="local" hidden>
+              <label class="inline"><input type="checkbox" id="pAutoFlip" checked /> Flip board after each move</label>
+              <button type="button" class="primary full-w" id="pStartLocal">Start New Game</button>
+            </div>
+
+            <div class="mode-panel" data-panel="online" hidden>
+              <label>Display Name <input id="oName" maxlength="24" placeholder="e.g. Magnus" /></label>
+              <div class="grid2">
+                <label>Time Control
+                  <select id="oTime">
+                    <option value="0|0">Unlimited</option><option value="1|0">1 + 0 Bullet</option><option value="3|2">3 + 2 Blitz</option>
+                    <option value="5|0">5 + 0 Blitz</option><option value="10|0" selected>10 + 0 Rapid</option>
+                    <option value="15|10">15 + 10 Rapid</option><option value="30|0">30 + 0 Classical</option>
+                  </select>
+                </label>
+                <label>Color
+                  <select id="oColor"><option value="r">Random</option><option value="w">White</option><option value="b">Black</option></select>
+                </label>
+              </div>
+              <button type="button" class="primary full-w" id="oCreate">Create Game &amp; Invite Link</button>
+              <div class="or">or join by room code</div>
+              <div class="join-row"><input id="oCode" placeholder="CODE" maxlength="6" /><button type="button" id="oJoin">Join</button></div>
+              <div id="oInvite" class="invite" hidden></div>
+            </div>
+          </div>
+
+          <div class="play-status-bar">
+            <div class="status" id="pStatus">Choose a mode and start a game.</div>
+            <div class="btn-row">
+              <button type="button" id="pUndo">↶ Takeback</button>
+              <button type="button" id="pHint">💡 Hint</button>
+              <button type="button" id="pDraw" hidden>½ Offer draw</button>
+              <button type="button" id="pResign">⚑ Resign</button>
+              <button type="button" id="pAnalyze" class="primary">Analyze</button>
+            </div>
+          </div>
+
+          <div class="inspector-body play-body">
+            <div class="moves" id="pMoves"></div>
+            <div id="oChatCard" class="chat-box" hidden>
+              <h4>Chat</h4>
+              <div class="chat" id="oChat"></div>
+              <form id="oChatForm" class="join-row"><input id="oChatInput" placeholder="Send a message…" maxlength="300" /><button type="submit">Send</button></form>
+            </div>
+            <div class="recent-box">
+              <h4>Recent Games</h4>
+              <div id="pRecent" class="recent"></div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ============================ LEARN (VIDEOS, TIPS & TRICKS) ============================ -->
+      <section class="view view-page" id="view-learn">
+        <div class="page-inner">
+          <div class="page-head">
+            <div>
+              <h1>Videos, Tips &amp; Tricks</h1>
+              <p class="muted">Curated lessons from top chess coaches &amp; Grandmasters to sharpen your openings, tactics, and endgames.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="learn-cats" id="lCats"></div>
+            <div class="vid-grid" id="lGrid"></div>
+          </div>
+
+          <div>
+            <h2 class="section-subhead">Essential Rules of Thumb</h2>
+            <div class="tips-grid" id="lTips"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================ USCF RATINGS ============================ -->
+      <section class="view view-page" id="view-ratings">
+        <div class="page-inner">
+          <div class="page-head">
+            <div>
+              <h1>US Chess Ratings</h1>
+              <p class="muted">Live ratings, history charts, and recent tournament records from the official US Chess database.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <form id="rForm" class="search-row">
+              <input id="rQuery" placeholder="Search by 8-digit US Chess ID or player name…" autocomplete="off" />
+              <button type="submit" class="primary">Search</button>
+            </form>
+            <div class="quick-row">
+              <span class="muted small">Try:</span>
+              <div id="rQuick" class="quick-chips"></div>
+            </div>
+            <div id="rResults"></div>
+          </div>
+
+          <div id="rProfile"></div>
+        </div>
+      </section>
+
+      <!-- ============================ TOURNAMENTS ============================ -->
+      <section class="view view-page" id="view-tournaments">
+        <div class="page-inner">
+          <div class="page-head">
+            <div>
+              <h1>US Chess Tournaments</h1>
+              <p class="muted">Locate upcoming rated over-the-board and online Tournament Life Announcements (TLAs).</p>
+            </div>
+            <span class="muted small" id="tMeta"></span>
+          </div>
+
+          <div class="card">
+            <form id="tForm" class="filters">
+              <label>Keyword <input id="tQ" placeholder="Open, Scholastic, Blitz…" /></label>
+              <label>State <select id="tState"><option value="All">Any state</option></select></label>
+              <label>ZIP / City <input id="tZip" placeholder="e.g. 10001" /></label>
+              <label>Radius
+                <select id="tMiles"><option value="10">10 mi</option><option value="25">25 mi</option><option value="50" selected>50 mi</option><option value="100">100 mi</option><option value="250">250 mi</option></select>
+              </label>
+              <label>Format
+                <select id="tOnline"><option value="All">Any</option><option value="2">Over the board</option><option value="1">Online</option></select>
+              </label>
+              <label class="inline"><input type="checkbox" id="tFide" /> FIDE rated</label>
+              <button type="submit" class="primary">Search Events</button>
+            </form>
+          </div>
+
+          <div id="tResults" class="t-grid"></div>
+          <div class="pager" id="tPager"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============================ MODALS ============================ -->
+  <dialog id="videoDialog" closedby="any" aria-labelledby="vidTitle" class="vid-dialog">
+    <div class="dlg-head">
+      <div>
+        <h1 id="vidTitle">Lesson Video</h1>
+        <div class="muted small" id="vidMeta"></div>
+      </div>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="vid-frame-wrap" id="vidFrameWrap"></div>
+    <div class="vid-dlg-foot">
+      <p id="vidTip" class="vid-dlg-tip"></p>
+      <a id="vidExt" class="btn-link" target="_blank" rel="noopener">Open on YouTube ↗</a>
+    </div>
+  </dialog>
+
+  <dialog id="editorDialog" closedby="any" aria-labelledby="edTitle">
+    <div class="dlg-head">
+      <h1 id="edTitle">Position Setup</h1>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="editor-layout">
+      <div class="board editor-board" id="edBoard"></div>
+      <div class="editor-side">
+        <div class="ed-palette" id="edPalette"></div>
+        <label>Side to move
+          <select id="edTurn"><option value="w">White</option><option value="b">Black</option></select>
+        </label>
+        <div class="btn-row">
+          <button type="button" id="edStart">Starting Pos</button>
+          <button type="button" id="edClear">Clear Board</button>
+        </div>
+        <label>FEN <input id="edFen" class="mono small" readonly /></label>
+        <div id="edMsg" class="down small"></div>
+        <button type="button" class="primary full-w" id="edApply">Analyze This Position</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="setTitle">
+    <div class="dlg-head">
+      <h1 id="setTitle">Appearance</h1>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="set-group">
+      <h3>Board Theme</h3>
+      <div class="theme-grid">
+        <button type="button" class="theme-swatch" data-btheme="green"><span class="sw sw-green"></span>Tournament Green</button>
+        <button type="button" class="theme-swatch" data-btheme="walnut"><span class="sw sw-walnut"></span>Classic Walnut</button>
+        <button type="button" class="theme-swatch" data-btheme="slate"><span class="sw sw-slate"></span>Ocean Slate</button>
+        <button type="button" class="theme-swatch" data-btheme="maple"><span class="sw sw-maple"></span>Warm Maple</button>
+        <button type="button" class="theme-swatch" data-btheme="obsidian"><span class="sw sw-obsidian"></span>Obsidian Dark</button>
+        <button type="button" class="theme-swatch" data-btheme="indigo"><span class="sw sw-indigo"></span>Royal Indigo</button>
+      </div>
+    </div>
+    <div class="set-group">
+      <h3>Piece Set</h3>
+      <div class="theme-grid">
+        <button type="button" class="piece-swatch-btn" data-pset="cburnett"><img src="/pieces/cburnett/wK.svg" alt="" /><img src="/pieces/cburnett/bN.svg" alt="" /><span>CBurnett</span></button>
+        <button type="button" class="piece-swatch-btn" data-pset="merida"><img src="/pieces/merida/wK.svg" alt="" /><img src="/pieces/merida/bN.svg" alt="" /><span>Merida</span></button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="shortcutsDialog" closedby="any" aria-labelledby="scTitle">
+    <div class="dlg-head">
+      <h1 id="scTitle">Keyboard &amp; Mouse Shortcuts</h1>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="sc-grid">
+      <kbd>← / →</kbd><span>Step back / forward one move</span>
+      <kbd>Home / End</kbd><span>Jump to start / end of game</span>
+      <kbd>Space</kbd><span>Play engine's best move</span>
+      <kbd>T</kbd><span>Toggle opponent threat arrow</span>
+      <kbd>A</kbd><span>Pause / resume Stockfish</span>
+      <kbd>F</kbd><span>Flip board orientation</span>
+      <kbd>Right-click</kbd><span>Highlight square or draw arrow</span>
+      <kbd>Shift / Alt / Ctrl</kbd><span>Red / Blue / Amber arrows</span>
+    </div>
+  </dialog>
+
+  <dialog id="accountDialog" closedby="any" aria-labelledby="acctTitle">
+    <div class="dlg-head">
+      <h1 id="acctTitle">Your Account</h1>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="acct-profile-box">
+      <div class="acct-big-avatar" id="acctBigAvatar">?</div>
+      <div>
+        <div class="acct-name" id="acctUsername">—</div>
+        <div class="muted small" id="acctEmail">—</div>
+      </div>
+    </div>
+    <div class="acct-stats">
+      <div class="acct-stat"><span class="mono" id="acctSavedCount">0</span><span class="muted small">Saved Analyses</span></div>
+      <div class="acct-stat"><span class="mono" id="acctPlayedCount">0</span><span class="muted small">Played Games</span></div>
+    </div>
+    <p class="muted small" style="margin:10px 0 14px">Your saved analysis games, review reports, played matches, board theme, and US Chess profile are private to this account.</p>
+    <div class="btn-row" style="justify-content:flex-end">
+      <button type="button" id="logoutBtn" class="danger-btn">Log Out</button>
+    </div>
+  </dialog>
+
+  <dialog id="legalDialog" closedby="any" aria-labelledby="legalTitle">
+    <div class="dlg-head">
+      <h1 id="legalTitle">Privacy &amp; Terms</h1>
+      <form method="dialog"><button type="submit" class="dlg-close" aria-label="Close">✕</button></form>
+    </div>
+    <div class="legal-body">
+      <h3>Your Account &amp; Data</h3>
+      <p class="muted">Passwords are hashed with per-user random salts using <code>scrypt</code>. Saved analyses and played games are stored privately per account and can be deleted by you anytime. Session cookies are <code>HttpOnly</code> and used solely to keep you signed in.</p>
+      <h3>Third-Party Services</h3>
+      <p class="muted">US Chess ratings and tournament listings are fetched directly from official US Chess public endpoints. Chess Lab is an independent application and is not officially affiliated with or endorsed by the United States Chess Federation (US Chess). Lesson videos are hosted on YouTube.</p>
+      <h3>Engine &amp; Fair Play</h3>
+      <p class="muted">Chess Lab runs Stockfish 19 locally in your browser for post-game analysis and training. Never use engine assistance during rated or live games against other players.</p>
+    </div>
+  </dialog>
+
+  <dialog id="gameOverDialog" closedby="any" aria-labelledby="goTitle">
+    <div class="go-body">
+      <div class="go-trophy">♔</div>
+      <h1 id="goTitle">Game Over</h1>
+      <p id="goSub" class="muted"></p>
+      <div class="btn-row go-actions">
+        <button type="button" class="primary" id="goAnalyzeBtn">★ Review Game in Studio</button>
+        <button type="button" id="goNewBtn">Play Again</button>
+        <form method="dialog"><button type="submit">Close</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

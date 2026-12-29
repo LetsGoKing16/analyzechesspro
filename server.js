@@ -1,0 +1,848 @@
+// Chess Lab server: static files, online multiplayer (WebSocket) and a US Chess data proxy.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { Chess } = require('chess.js');
+
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+const ROOT = __dirname;
+const PUBLIC = path.join(ROOT, 'public');
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const ANALYSES_FILE = path.join(DATA_DIR, 'analyses.json');
+const GAMES_FILE = path.join(DATA_DIR, 'games.json');
+const SESSION_COOKIE = 'chesslab_session';
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// ---------------------------------------------------------------- Plan Tiers & Review Stages
+const PLANS = {
+  free: {
+    id: 'free',
+    name: 'Free',
+    priceLabel: '$0',
+    tagline: 'Quick Scan',
+    badge: 'FREE',
+    color: '#8e98a8',
+    dailyReviews: 3,
+    maxDepth: 16,
+    maxMultiPv: 2,
+    review: {
+      stages: 1,
+      baseDepth: 9,
+      baseMultiPv: 1,
+      recheckDepth: 0,
+      recheckMultiPv: 1,
+      recheckSwingPct: 999,
+      maxRechecks: 0,
+      threatCheck: false,
+      divergenceCheck: false,
+      tacticsScan: false,
+      coachReport: false,
+      retryPuzzles: false,
+      phaseBreakdown: false,
+      brilliantDetection: false,
+    },
+    features: [
+      'Stage 1: Fast full-game Stockfish scan (depth 9)',
+      'Accuracy % & basic move grading',
+      'Evaluation advantage graph',
+      'Up to depth 16 live engine · 2 lines',
+      '3 AI game reviews per day',
+    ],
+  },
+  plus: {
+    id: 'plus',
+    name: 'Plus',
+    priceLabel: '$5',
+    tagline: 'Balanced Analysis',
+    badge: 'PLUS',
+    color: '#5b8ff9',
+    dailyReviews: 12,
+    maxDepth: 20,
+    maxMultiPv: 3,
+    review: {
+      stages: 2,
+      baseDepth: 11,
+      baseMultiPv: 2,
+      recheckDepth: 14,
+      recheckMultiPv: 2,
+      recheckSwingPct: 10,
+      maxRechecks: 6,
+      threatCheck: false,
+      divergenceCheck: false,
+      tacticsScan: false,
+      coachReport: false,
+      retryPuzzles: true,
+      phaseBreakdown: true,
+      brilliantDetection: true,
+    },
+    features: [
+      'Stages 1–2: Scan + Turning-point re-check (depth 14)',
+      'Book, Great & Brilliant move detection',
+      'Opening / Middlegame / Endgame phase accuracy',
+      'Key Moments & Retry Mistakes puzzle mode',
+      'Up to depth 20 live engine · 3 lines · 12 reviews/day',
+    ],
+  },
+  pro: {
+    id: 'pro',
+    name: 'Pro',
+    priceLabel: '$12',
+    tagline: 'Deep Multi-Pass',
+    badge: 'PRO',
+    color: '#26c2a3',
+    dailyReviews: 40,
+    maxDepth: 26,
+    maxMultiPv: 4,
+    review: {
+      stages: 4,
+      baseDepth: 12,
+      baseMultiPv: 2,
+      recheckDepth: 16,
+      recheckMultiPv: 3,
+      recheckSwingPct: 6,
+      maxRechecks: 12,
+      threatCheck: true,
+      divergenceCheck: false,
+      tacticsScan: true,
+      coachReport: true,
+      retryPuzzles: true,
+      phaseBreakdown: true,
+      brilliantDetection: true,
+    },
+    features: [
+      'Stages 1–4: Deep multi-pass review (up to depth 16)',
+      'Opponent threat simulation on critical swings',
+      'Tactical motif scanner (forks, pins, hanging pieces, missed mates)',
+      'Performance rating, ACPL & collapse detection',
+      'Interactive Coach summary · 4 lines · 40 reviews/day',
+    ],
+  },
+  promax: {
+    id: 'promax',
+    name: 'Pro Max',
+    priceLabel: '$29',
+    tagline: 'Grandmaster Studio AI',
+    badge: 'PRO MAX',
+    color: '#f0b940',
+    dailyReviews: null,
+    maxDepth: 99,
+    maxMultiPv: 5,
+    review: {
+      stages: 6,
+      baseDepth: 13,
+      baseMultiPv: 3,
+      recheckDepth: 19,
+      recheckMultiPv: 4,
+      recheckSwingPct: 4,
+      maxRechecks: 18,
+      threatCheck: true,
+      divergenceCheck: true,
+      tacticsScan: true,
+      coachReport: true,
+      retryPuzzles: true,
+      phaseBreakdown: true,
+      brilliantDetection: true,
+    },
+    features: [
+      'Stages 1–6: Maximum-depth Grandmaster AI pipeline (up to depth 19)',
+      'Multi-PV divergence, position sharpness & forced-move index',
+      'Counter-threat refutation simulation on every critical moment',
+      'Deep Tactical & Strategic Motif Engine (king safety, passed pawns, activity)',
+      'Full AI Coach Report: strengths, leak diagnosis, opening alerts & custom drill deck',
+      'Unlimited reviews · Infinite depth (∞) · 5 live PV lines',
+    ],
+  },
+};
+
+function ensureDataFiles() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+  if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, '[]');
+  if (!fs.existsSync(SESSIONS_FILE)) fs.writeFileSync(SESSIONS_FILE, '{}');
+  if (!fs.existsSync(ANALYSES_FILE)) fs.writeFileSync(ANALYSES_FILE, '[]');
+  if (!fs.existsSync(GAMES_FILE)) fs.writeFileSync(GAMES_FILE, '[]');
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(file, data) {
+  ensureDataFiles();
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+ensureDataFiles();
+const users = readJson(USERS_FILE, []);
+const sessions = readJson(SESSIONS_FILE, {});
+const savedAnalyses = readJson(ANALYSES_FILE, []);
+const savedGames = readJson(GAMES_FILE, []);
+const guestUsage = new Map(); // ip -> { date, count }
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+function saveUsers() { writeJson(USERS_FILE, users); }
+function saveSessions() { writeJson(SESSIONS_FILE, sessions); }
+function saveAnalyses() { writeJson(ANALYSES_FILE, savedAnalyses); }
+function saveGames() { writeJson(GAMES_FILE, savedGames); }
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password, salt, expectedHash) {
+  const hash = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHash, 'hex');
+  return hash.length === expected.length && crypto.timingSafeEqual(hash, expected);
+}
+
+function parseCookies(req) {
+  const raw = req.headers.cookie || '';
+  const out = {};
+  raw.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx < 0) return;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = decodeURIComponent(v);
+  });
+  return out;
+}
+
+function isHttps(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  return proto === 'https' || !!req.socket?.encrypted;
+}
+
+function setSessionCookie(req, res, token) {
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  const secure = isHttps(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`);
+}
+
+function clearSessionCookie(req, res) {
+  const secure = isHttps(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`);
+}
+
+function getSessionUser(req) {
+  const cookies = parseCookies(req);
+  const token = cookies[SESSION_COOKIE];
+  if (!token) return null;
+  const sess = sessions[token];
+  if (!sess) return null;
+  if (Date.now() > sess.expiresAt) {
+    delete sessions[token];
+    saveSessions();
+    return null;
+  }
+  const user = users.find((u) => u.id === sess.userId);
+  if (!user) return null;
+  return { user, token };
+}
+
+function getUsageToday(user, ip) {
+  const today = todayStr();
+  if (user) {
+    if (!user.reviewUsage || user.reviewUsage.date !== today) {
+      user.reviewUsage = { date: today, count: 0 };
+      saveUsers();
+    }
+    return user.reviewUsage;
+  }
+  let g = guestUsage.get(ip);
+  if (!g || g.date !== today) {
+    g = { date: today, count: 0 };
+    guestUsage.set(ip, g);
+  }
+  return g;
+}
+
+function publicUser(user, ip) {
+  if (!user) return null;
+  const planId = PLANS[user.plan] ? user.plan : 'free';
+  const plan = PLANS[planId];
+  const usage = getUsageToday(user, ip);
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    plan: planId,
+    createdAt: user.createdAt,
+    reviewsUsedToday: usage.count,
+    reviewsLimit: plan.dailyReviews,
+    totalReviews: user.totalReviews || 0,
+  };
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1000000) {
+        req.destroy();
+        reject(new Error('Request too large'));
+      }
+    });
+    req.on('end', () => {
+      if (!raw) return resolve({});
+      try { resolve(JSON.parse(raw)); } catch { reject(new Error('Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function handleAuth(req, res, url) {
+  const p = url.pathname;
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'local';
+  const sessInfo = getSessionUser(req);
+  const currentUser = sessInfo?.user || null;
+
+  try {
+    if (p === '/api/auth/me' && req.method === 'GET') {
+      const usage = getUsageToday(currentUser, ip);
+      const planId = currentUser && PLANS[currentUser.plan] ? currentUser.plan : 'free';
+      return sendJson(res, 200, {
+        user: publicUser(currentUser, ip),
+        guestUsage: currentUser ? null : { count: usage.count, limit: PLANS.free.dailyReviews },
+        activePlan: planId,
+        plans: PLANS,
+      });
+    }
+
+    if (p === '/api/auth/signup' && req.method === 'POST') {
+      const body = await readBody(req);
+      const username = String(body.username || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(username)) {
+        return sendJson(res, 400, { error: 'Username must be 3–24 characters (letters, numbers, _ . -).' });
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid email address.' });
+      }
+      if (password.length < 6) {
+        return sendJson(res, 400, { error: 'Password must be at least 6 characters.' });
+      }
+      if (users.some((u) => u.email === email)) {
+        return sendJson(res, 409, { error: 'An account with that email already exists.' });
+      }
+      if (users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
+        return sendJson(res, 409, { error: 'That username is already taken.' });
+      }
+
+      const { salt, hash } = hashPassword(password);
+      const user = {
+        id: crypto.randomUUID(),
+        username,
+        email,
+        salt,
+        hash,
+        plan: 'free',
+        createdAt: new Date().toISOString(),
+        reviewUsage: { date: todayStr(), count: 0 },
+        totalReviews: 0,
+      };
+      users.push(user);
+      saveUsers();
+
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
+      saveSessions();
+      setSessionCookie(req, res, token);
+      return sendJson(res, 201, { user: publicUser(user, ip), activePlan: user.plan, plans: PLANS });
+    }
+
+    if (p === '/api/auth/login' && req.method === 'POST') {
+      const body = await readBody(req);
+      const identifier = String(body.identifier || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      if (!identifier || !password) {
+        return sendJson(res, 400, { error: 'Enter your username/email and password.' });
+      }
+      const user = users.find((u) => u.email === identifier || u.username.toLowerCase() === identifier);
+      if (!user || !verifyPassword(password, user.salt, user.hash)) {
+        return sendJson(res, 401, { error: 'Invalid credentials. Please try again.' });
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
+      saveSessions();
+      setSessionCookie(req, res, token);
+      return sendJson(res, 200, { user: publicUser(user, ip), activePlan: user.plan, plans: PLANS });
+    }
+
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+      if (sessInfo?.token) {
+        delete sessions[sessInfo.token];
+        saveSessions();
+      }
+      clearSessionCookie(req, res);
+      return sendJson(res, 200, { ok: true, activePlan: 'free', plans: PLANS });
+    }
+
+    if (p === '/api/account/plan' && req.method === 'POST') {
+      if (!currentUser) {
+        return sendJson(res, 401, { error: 'Please log in or sign up to switch plans.' });
+      }
+      const body = await readBody(req);
+      const planId = String(body.plan || '').trim().toLowerCase();
+      if (!PLANS[planId]) {
+        return sendJson(res, 400, { error: 'Unknown plan selected.' });
+      }
+      currentUser.plan = planId;
+      saveUsers();
+      return sendJson(res, 200, { ok: true, user: publicUser(currentUser, ip), activePlan: planId, plans: PLANS });
+    }
+
+    if (p === '/api/account/review-start' && req.method === 'POST') {
+      const planId = currentUser && PLANS[currentUser.plan] ? currentUser.plan : 'free';
+      const plan = PLANS[planId];
+      const usage = getUsageToday(currentUser, ip);
+      if (plan.dailyReviews != null && usage.count >= plan.dailyReviews) {
+        return sendJson(res, 429, {
+          error: `Daily ${plan.name} review limit reached (${plan.dailyReviews}/${plan.dailyReviews}). Upgrade for more deep AI reviews!`,
+          limitReached: true,
+          plan: planId,
+          used: usage.count,
+          limit: plan.dailyReviews,
+        });
+      }
+      usage.count += 1;
+      if (currentUser) {
+        currentUser.totalReviews = (currentUser.totalReviews || 0) + 1;
+        saveUsers();
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        plan: planId,
+        config: plan.review,
+        used: usage.count,
+        limit: plan.dailyReviews,
+        user: publicUser(currentUser, ip),
+      });
+    }
+
+    return sendJson(res, 404, { error: 'Unknown auth endpoint' });
+  } catch (e) {
+    return sendJson(res, 400, { error: e.message || 'Bad request' });
+  }
+}
+
+// URL prefix -> directory on disk (vendor libs are served straight from node_modules)
+const STATIC_MOUNTS = [
+  ['/vendor/chess.js', path.join(ROOT, 'node_modules/chess.js/dist/esm/chess.js')],
+  ['/vendor/stockfish/', path.join(ROOT, 'node_modules/stockfish/bin/')],
+  ['/', PUBLIC + '/'],
+];
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript',
+  '.css': 'text/css; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.map': 'application/json',
+};
+
+// ---------------------------------------------------------------- US Chess proxy
+const USCF_API = 'https://ratings-api.uschess.org/api/v1';
+const USCF_SITE = 'https://new.uschess.org';
+const cache = new Map(); // key -> { t, data }
+const CACHE_MS = 5 * 60 * 1000;
+
+async function cachedFetch(url, type = 'json') {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.t < CACHE_MS) return hit.data;
+  const res = await fetch(url, { headers: { 'User-Agent': 'ChessLab/1.0', Accept: type === 'json' ? 'application/json' : 'text/html' } });
+  if (res.status === 404) { const e = new Error('Not found'); e.status = 404; throw e; }
+  if (!res.ok) { const e = new Error(`US Chess returned ${res.status}`); e.status = 502; throw e; }
+  const data = type === 'json' ? await res.json() : await res.text();
+  cache.set(url, { t: Date.now(), data });
+  if (cache.size > 500) cache.delete(cache.keys().next().value);
+  return data;
+}
+
+const decode = (s) => s
+  .replace(/<[^>]+>/g, '')
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+  .replace(/\s+/g, ' ').trim();
+
+function parseTournaments(html) {
+  const rows = html.split('<div class="views-row">').slice(1);
+  const items = rows.map((row) => {
+    const title = row.match(/<h3 class="title3"><a href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+    if (!title) return null;
+    const pick = (cls) => { const m = row.match(new RegExp(`<div class="${cls}[^"]*">([\\s\\S]*?)</div>`)); return m ? decode(m[1]) : ''; };
+    const dates = [...row.matchAll(/<time datetime="([^"]+)">([^<]+)<\/time>/g)].map((m) => ({ iso: m[1], text: m[2] }));
+    return {
+      name: decode(title[2]),
+      url: USCF_SITE + title[1],
+      banner: pick('banner-line'),
+      location: pick('address'),
+      organizer: pick('organizer-name'),
+      info: pick('information'),
+      dates,
+    };
+  }).filter(Boolean);
+  const hasNext = /<a href="\?[^"]*page=\d+"[^>]*rel="next"|pager__item--next/.test(html);
+  return { items, hasNext };
+}
+
+async function handleUscf(url, res) {
+  const p = url.pathname.replace('/api/uscf', '');
+  const q = url.searchParams;
+  try {
+    let m;
+    if (p === '/search') {
+      const name = (q.get('q') || '').trim();
+      if (name.length < 2) return sendJson(res, 400, { error: 'Type at least 2 characters' });
+      const data = await cachedFetch(`${USCF_API}/members?Fuzzy=${encodeURIComponent(name)}&Size=15`);
+      return sendJson(res, 200, data);
+    }
+    if ((m = p.match(/^\/member\/(\d{6,10})$/))) {
+      const id = m[1];
+      const [member, supplements, sections] = await Promise.all([
+        cachedFetch(`${USCF_API}/members/${id}`),
+        cachedFetch(`${USCF_API}/members/${id}/rating-supplements?Size=60`).catch(() => ({ items: [] })),
+        cachedFetch(`${USCF_API}/members/${id}/sections?Size=25`).catch(() => ({ items: [] })),
+      ]);
+      return sendJson(res, 200, { member, supplements: supplements.items || [], sections: sections.items || [] });
+    }
+    if (p === '/tournaments') {
+      const params = new URLSearchParams();
+      params.set('combine', q.get('q') || '');
+      params.set('field_event_address_administrative_area', q.get('state') || 'All');
+      params.set('field_online_event_value', q.get('online') || 'All');
+      if (q.get('fide') === '1') params.set('field_fide_rated_value', '1');
+      if (q.get('zip')) {
+        params.set('field_geofield_proximity[value]', q.get('miles') || '50');
+        params.set('field_geofield_proximity[source_configuration][origin_address]', q.get('zip'));
+      }
+      if (q.get('page')) params.set('page', q.get('page'));
+      const html = await cachedFetch(`${USCF_SITE}/upcoming-tournaments?${params}`, 'text');
+      return sendJson(res, 200, parseTournaments(html));
+    }
+    if (p === '/events') { // recently rated events (results)
+      const params = new URLSearchParams({ Size: '20' });
+      if (q.get('state')) params.set('StateCode', q.get('state'));
+      if (q.get('q')) params.set('Name', q.get('q'));
+      const data = await cachedFetch(`${USCF_API}/rated-events?${params}`);
+      return sendJson(res, 200, data);
+    }
+    sendJson(res, 404, { error: 'Unknown endpoint' });
+  } catch (e) {
+    sendJson(res, e.status || 502, { error: e.status === 404 ? 'No US Chess member found with that ID' : `Could not reach US Chess: ${e.message}` });
+  }
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function serveStatic(url, res) {
+  let pathname = decodeURIComponent(url.pathname);
+  if (pathname === '/') pathname = '/index.html';
+  for (const [prefix, target] of STATIC_MOUNTS) {
+    if (!pathname.startsWith(prefix)) continue;
+    const file = target.endsWith('/') ? path.join(target, pathname.slice(prefix.length)) : target;
+    if (!file.startsWith(target.endsWith('/') ? target : path.dirname(target))) break; // path traversal guard
+    return fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Content-Length': st.size });
+      fs.createReadStream(file).pipe(res);
+    });
+  }
+  res.writeHead(404); res.end('Not found');
+}
+
+async function handleUserData(req, res, url) {
+  const sessInfo = getSessionUser(req);
+  const user = sessInfo?.user || null;
+  if (!user) return sendJson(res, 401, { error: 'Please sign in to access your saved games.' });
+  const p = url.pathname;
+
+  try {
+    // ------------------------------------------------------ Saved Analysis Matches
+    if (p === '/api/analyses' && req.method === 'GET') {
+      const items = savedAnalyses
+        .filter((a) => a.userId === user.id)
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      return sendJson(res, 200, { items });
+    }
+
+    if (p === '/api/analyses' && req.method === 'POST') {
+      const body = await readBody(req);
+      const pgn = String(body.pgn || '').slice(0, 100000);
+      const startFen = String(body.startFen || '').slice(0, 200);
+      const movesCount = Math.max(0, Number(body.movesCount) || 0);
+      if (!movesCount && !startFen) return sendJson(res, 400, { error: 'Nothing to save yet.' });
+
+      const now = new Date().toISOString();
+      const white = String(body.white || 'White').slice(0, 48);
+      const black = String(body.black || 'Black').slice(0, 48);
+      const title = String(body.title || `${white} vs ${black}`).slice(0, 120);
+      const opening = body.opening ? {
+        eco: String(body.opening.eco || '').slice(0, 10),
+        name: String(body.opening.name || '').slice(0, 80),
+      } : null;
+
+      let existing = body.id ? savedAnalyses.find((a) => a.id === body.id && a.userId === user.id) : null;
+      const payload = {
+        title,
+        white,
+        black,
+        result: String(body.result || '*').slice(0, 16),
+        pgn,
+        startFen,
+        opening,
+        headers: body.headers && typeof body.headers === 'object' ? body.headers : {},
+        movesCount,
+        whiteAcc: typeof body.whiteAcc === 'number' ? Number(body.whiteAcc.toFixed(1)) : null,
+        blackAcc: typeof body.blackAcc === 'number' ? Number(body.blackAcc.toFixed(1)) : null,
+        hasReview: !!body.review,
+        review: body.review && typeof body.review === 'object' ? body.review : null,
+        updatedAt: now,
+      };
+
+      if (existing) {
+        Object.assign(existing, payload);
+        saveAnalyses();
+        return sendJson(res, 200, { item: existing });
+      }
+      const item = { id: crypto.randomUUID(), userId: user.id, createdAt: now, ...payload };
+      savedAnalyses.push(item);
+      // Cap per user at 150 saved analyses
+      const mine = savedAnalyses.filter((a) => a.userId === user.id).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      if (mine.length > 150) {
+        const dropIds = new Set(mine.slice(150).map((a) => a.id));
+        for (let i = savedAnalyses.length - 1; i >= 0; i--) {
+          if (dropIds.has(savedAnalyses[i].id)) savedAnalyses.splice(i, 1);
+        }
+      }
+      saveAnalyses();
+      return sendJson(res, 201, { item });
+    }
+
+    const am = p.match(/^\/api\/analyses\/([a-zA-Z0-9-]+)$/);
+    if (am && req.method === 'DELETE') {
+      const idx = savedAnalyses.findIndex((a) => a.id === am[1] && a.userId === user.id);
+      if (idx < 0) return sendJson(res, 404, { error: 'Saved analysis not found.' });
+      savedAnalyses.splice(idx, 1);
+      saveAnalyses();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // ------------------------------------------------------ Recent Played Games
+    if (p === '/api/games' && req.method === 'GET') {
+      const items = savedGames
+        .filter((g) => g.userId === user.id)
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      return sendJson(res, 200, { items });
+    }
+
+    if (p === '/api/games' && req.method === 'POST') {
+      const body = await readBody(req);
+      const item = {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        pgn: String(body.pgn || '').slice(0, 100000),
+        white: String(body.white || 'White').slice(0, 48),
+        black: String(body.black || 'Black').slice(0, 48),
+        result: String(body.result || '*').slice(0, 16),
+        date: String(body.date || new Date().toLocaleDateString()).slice(0, 32),
+        createdAt: new Date().toISOString(),
+      };
+      savedGames.unshift(item);
+      const mine = savedGames.filter((g) => g.userId === user.id);
+      if (mine.length > 50) {
+        const dropIds = new Set(mine.slice(50).map((g) => g.id));
+        for (let i = savedGames.length - 1; i >= 0; i--) {
+          if (dropIds.has(savedGames[i].id)) savedGames.splice(i, 1);
+        }
+      }
+      saveGames();
+      return sendJson(res, 201, { item });
+    }
+
+    const gm = p.match(/^\/api\/games\/([a-zA-Z0-9-]+)$/);
+    if (gm && req.method === 'DELETE') {
+      const idx = savedGames.findIndex((g) => g.id === gm[1] && g.userId === user.id);
+      if (idx < 0) return sendJson(res, 404, { error: 'Game not found.' });
+      savedGames.splice(idx, 1);
+      saveGames();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    return sendJson(res, 404, { error: 'Unknown data endpoint' });
+  } catch (e) {
+    return sendJson(res, 400, { error: e.message || 'Bad request' });
+  }
+}
+
+const server = http.createServer((req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (url.pathname === '/api/health') {
+    return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()), version: '1.0.0' });
+  }
+  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/account/')) return handleAuth(req, res, url);
+  if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games')) return handleUserData(req, res, url);
+  if (url.pathname.startsWith('/api/uscf/')) return handleUscf(url, res);
+  serveStatic(url, res);
+});
+
+// ---------------------------------------------------------------- Online play
+// rooms: code -> { chess, players: {w, b} (ws), names, clock: {w, b, inc, lastTs}, status }
+const rooms = new Map();
+const wss = new WebSocketServer({ server, path: '/ws' });
+
+const newCode = () => {
+  let c;
+  do { c = crypto.randomBytes(3).toString('hex').toUpperCase(); } while (rooms.has(c));
+  return c;
+};
+
+function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }
+
+function roomState(room) {
+  const c = room.clock;
+  const now = Date.now();
+  const clocks = { w: c.w, b: c.b };
+  if (room.status === 'playing' && c.lastTs && c.base > 0) clocks[room.chess.turn()] -= now - c.lastTs;
+  return {
+    type: 'state', code: room.code, fen: room.chess.fen(), pgn: room.chess.pgn(),
+    history: room.chess.history({ verbose: true }).map((m) => ({ from: m.from, to: m.to, san: m.san, promotion: m.promotion })),
+    names: room.names, connected: { w: !!room.players.w, b: !!room.players.b },
+    clocks, timed: c.base > 0, status: room.status, result: room.result, reason: room.reason, drawOffer: room.drawOffer,
+  };
+}
+
+function broadcast(room, msg) { ['w', 'b'].forEach((s) => send(room.players[s], msg)); }
+function sync(room) { broadcast(room, roomState(room)); }
+
+function finish(room, result, reason) {
+  room.status = 'over'; room.result = result; room.reason = reason;
+  clearTimeout(room.flagTimer);
+  sync(room);
+}
+
+function armFlag(room) {
+  clearTimeout(room.flagTimer);
+  const c = room.clock;
+  if (room.status !== 'playing' || !(c.base > 0)) return;
+  const turn = room.chess.turn();
+  room.flagTimer = setTimeout(() => {
+    if (room.status === 'playing' && room.chess.turn() === turn) {
+      c[turn] = 0;
+      finish(room, turn === 'w' ? '0-1' : '1-0', 'timeout');
+    }
+  }, Math.max(0, c[turn]) + 50);
+}
+
+wss.on('connection', (ws) => {
+  ws.on('message', (raw) => {
+    let msg; try { msg = JSON.parse(raw); } catch { return; }
+    const room = rooms.get(ws.roomCode);
+
+    if (msg.type === 'create') {
+      const code = newCode();
+      const minutes = Math.max(0, Math.min(180, Number(msg.minutes) || 0));
+      const inc = Math.max(0, Math.min(60, Number(msg.increment) || 0));
+      const color = msg.color === 'b' ? 'b' : msg.color === 'w' ? 'w' : (Math.random() < 0.5 ? 'w' : 'b');
+      const r = {
+        code, chess: new Chess(), players: { w: null, b: null }, names: { w: '', b: '' },
+        clock: { base: minutes * 60000, w: minutes * 60000, b: minutes * 60000, inc: inc * 1000, lastTs: 0 },
+        status: 'waiting', tokens: {},
+      };
+      r.players[color] = ws; r.names[color] = String(msg.name || 'Player').slice(0, 24);
+      const token = crypto.randomBytes(8).toString('hex'); r.tokens[token] = color;
+      rooms.set(code, r);
+      ws.roomCode = code; ws.color = color;
+      send(ws, { type: 'joined', code, color, token });
+      return sync(r);
+    }
+
+    if (msg.type === 'join') {
+      const r = rooms.get(String(msg.code || '').toUpperCase().trim());
+      if (!r) return send(ws, { type: 'error', message: 'Room not found. Check the code.' });
+      let color = msg.token && r.tokens[msg.token]; // reconnect
+      if (!color) {
+        color = !r.players.w && !r.names.w ? 'w' : !r.players.b && !r.names.b ? 'b' : null;
+        if (!color) return send(ws, { type: 'error', message: 'That room is full.' });
+        r.names[color] = String(msg.name || 'Player').slice(0, 24);
+      }
+      const token = msg.token && r.tokens[msg.token] ? msg.token : crypto.randomBytes(8).toString('hex');
+      r.tokens[token] = color;
+      r.players[color] = ws; ws.roomCode = r.code; ws.color = color;
+      if (r.status === 'waiting' && r.names.w && r.names.b) { r.status = 'playing'; r.clock.lastTs = Date.now(); armFlag(r); }
+      send(ws, { type: 'joined', code: r.code, color, token });
+      return sync(r);
+    }
+
+    if (!room) return;
+    const me = ws.color;
+
+    if (msg.type === 'move') {
+      if (room.status !== 'playing') return send(ws, { type: 'error', message: 'Game is not in progress.' });
+      if (room.chess.turn() !== me) return send(ws, { type: 'error', message: 'Not your turn.' });
+      let mv;
+      try { mv = room.chess.move({ from: msg.from, to: msg.to, promotion: msg.promotion || 'q' }); } catch { mv = null; }
+      if (!mv) return sync(room);
+      const c = room.clock;
+      if (c.base > 0) {
+        const now = Date.now();
+        c[me] -= now - c.lastTs; c[me] += c.inc; c.lastTs = now;
+        if (c[me] <= 0) return finish(room, me === 'w' ? '0-1' : '1-0', 'timeout');
+      }
+      room.drawOffer = null;
+      const ch = room.chess;
+      if (ch.isCheckmate()) return finish(room, me === 'w' ? '1-0' : '0-1', 'checkmate');
+      if (ch.isStalemate()) return finish(room, '1/2-1/2', 'stalemate');
+      if (ch.isInsufficientMaterial()) return finish(room, '1/2-1/2', 'insufficient material');
+      if (ch.isThreefoldRepetition()) return finish(room, '1/2-1/2', 'threefold repetition');
+      if (ch.isDraw()) return finish(room, '1/2-1/2', '50-move rule');
+      armFlag(room);
+      return sync(room);
+    }
+    if (msg.type === 'resign' && room.status === 'playing') return finish(room, me === 'w' ? '0-1' : '1-0', 'resignation');
+    if (msg.type === 'offerDraw' && room.status === 'playing') { room.drawOffer = me; return sync(room); }
+    if (msg.type === 'acceptDraw' && room.status === 'playing' && room.drawOffer && room.drawOffer !== me) return finish(room, '1/2-1/2', 'agreement');
+    if (msg.type === 'declineDraw') { room.drawOffer = null; return sync(room); }
+    if (msg.type === 'chat') {
+      const text = String(msg.text || '').slice(0, 300).trim();
+      if (text) broadcast(room, { type: 'chat', from: room.names[me] || me, color: me, text });
+    }
+  });
+
+  ws.on('close', () => {
+    const room = rooms.get(ws.roomCode);
+    if (!room || room.players[ws.color] !== ws) return;
+    room.players[ws.color] = null;
+    sync(room);
+    if (!room.players.w && !room.players.b) {
+      room.cleanup = setTimeout(() => { if (!room.players.w && !room.players.b) { clearTimeout(room.flagTimer); rooms.delete(room.code); } }, 30 * 60 * 1000);
+    }
+  });
+});
+
+server.listen(PORT, HOST, () => console.log(`Chess Lab running at http://localhost:${PORT} (bound ${HOST}:${PORT})`));
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 5000).unref();
+  });
+}
