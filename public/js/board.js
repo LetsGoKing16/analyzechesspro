@@ -123,10 +123,11 @@ export class Board {
     if ('chess' in opts || 'movable' in opts) this.selected = null;
 
     let animInfo = null;
-    if (shouldAnimate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (shouldAnimate && !this._skipNextAnim && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const p = opts.chess.get(opts.lastMove.to);
-      if (p) animInfo = { from: opts.lastMove.from, to: opts.lastMove.to };
+      if (p) animInfo = { from: opts.lastMove.from, to: opts.lastMove.to, piece: p };
     }
+    this._skipNextAnim = false;
 
     this.render(animInfo);
   }
@@ -200,17 +201,40 @@ export class Board {
     this.drawArrows();
   }
 
-  animatePiece({ from, to }) {
-    const rFrom = this.squares[from]?.getBoundingClientRect();
-    const rTo = this.squares[to]?.getBoundingClientRect();
-    const destEl = this.squares[to]?.querySelector('.piece');
+  slideEl(fromSq, toSq, duration = 195) {
+    const rFrom = this.squares[fromSq]?.getBoundingClientRect();
+    const rTo = this.squares[toSq]?.getBoundingClientRect();
+    const destEl = this.squares[toSq]?.querySelector('.piece');
     if (!rFrom || !rTo || !destEl || !rTo.width) return;
     const dx = rFrom.left - rTo.left;
     const dy = rFrom.top - rTo.top;
-    destEl.animate(
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    destEl.getAnimations().forEach((a) => a.cancel());
+    destEl.style.zIndex = '8';
+    destEl.style.willChange = 'transform';
+    const anim = destEl.animate(
+      [
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(1.04)` },
+        { transform: 'translate3d(0, 0, 0) scale(1)' },
+      ],
+      { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
+    const cleanup = () => { destEl.style.zIndex = ''; destEl.style.willChange = ''; };
+    anim.onfinish = cleanup;
+    anim.oncancel = cleanup;
+  }
+
+  animatePiece({ from, to, piece }) {
+    this.slideEl(from, to, 195);
+    // Also slide the rook smoothly during castling!
+    if (piece?.type === 'k') {
+      const castles = {
+        'e1g1': ['h1', 'f1'], 'e1c1': ['a1', 'd1'],
+        'e8g8': ['h8', 'f8'], 'e8c8': ['a8', 'd8'],
+      };
+      const rook = castles[from + to];
+      if (rook) this.slideEl(rook[0], rook[1], 215);
+    }
   }
 
   drawArrows() {
@@ -316,25 +340,34 @@ export class Board {
     ghost.className = 'drag-ghost';
     ghost.draggable = false;
     const sqSize = this.el.getBoundingClientRect().width / 8;
-    ghost.style.width = `${sqSize * 1.08}px`;
-    ghost.style.height = `${sqSize * 1.08}px`;
-    ghost.style.left = `${e.clientX}px`;
-    ghost.style.top = `${e.clientY}px`;
-    this.drag = { from: sq, ghost, pe, wasSelected, moved: false, x: e.clientX, y: e.clientY };
+    ghost.style.width = `${sqSize * 1.06}px`;
+    ghost.style.height = `${sqSize * 1.06}px`;
+    ghost.style.left = '0';
+    ghost.style.top = '0';
+    ghost.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) scale(1.1)`;
+    this.drag = { from: sq, ghost, pe, wasSelected, moved: false, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, raf: 0 };
   }
 
   move(e) {
     if (!this.drag) return;
     const d = this.drag;
-    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+    d.cx = e.clientX;
+    d.cy = e.clientY;
+    if (!d.moved && Math.hypot(d.cx - d.x, d.cy - d.y) < 4) return;
     if (!d.moved) {
       d.moved = true;
       document.body.appendChild(d.ghost);
       d.pe.classList.add('dragging');
+      document.body.classList.add('is-dragging-piece');
     }
-    d.ghost.style.left = `${e.clientX}px`;
-    d.ghost.style.top = `${e.clientY}px`;
-    const sq = this.sqAt(e.clientX, e.clientY);
+    if (!d.raf) {
+      d.raf = requestAnimationFrame(() => {
+        if (!this.drag || this.drag !== d) return;
+        d.raf = 0;
+        d.ghost.style.transform = `translate3d(${d.cx}px, ${d.cy}px, 0) translate(-50%, -50%) scale(1.12)`;
+      });
+    }
+    const sq = this.sqAt(d.cx, d.cy);
     if (sq !== d.hover) {
       if (d.hover) this.squares[d.hover].classList.remove('hover');
       d.hover = sq;
@@ -364,12 +397,39 @@ export class Board {
     if (!this.drag) return;
     const d = this.drag;
     this.drag = null;
-    d.ghost.remove();
-    d.pe.classList.remove('dragging');
+    if (d.raf) cancelAnimationFrame(d.raf);
+    document.body.classList.remove('is-dragging-piece');
     if (d.hover) this.squares[d.hover].classList.remove('hover');
     const sq = this.sqAt(e.clientX, e.clientY);
     if (d.moved && sq && sq !== d.from && this.legalFrom(d.from).some((m) => m.to === sq)) {
+      // Drop straight into the target square with a soft settle instead of sliding from origin
+      d.ghost.remove();
+      d.pe.classList.remove('dragging');
+      this._skipNextAnim = true;
       return this.tryMove(d.from, sq);
+    }
+    // Smooth snap-back glide when released on an invalid/same square
+    if (d.moved && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const origin = this.squares[d.from]?.getBoundingClientRect();
+      if (origin) {
+        const tx = origin.left + origin.width / 2;
+        const ty = origin.top + origin.height / 2;
+        const anim = d.ghost.animate(
+          [
+            { transform: `translate3d(${d.cx}px, ${d.cy}px, 0) translate(-50%, -50%) scale(1.12)` },
+            { transform: `translate3d(${tx}px, ${ty}px, 0) translate(-50%, -50%) scale(1)` },
+          ],
+          { duration: 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+        anim.onfinish = () => { d.ghost.remove(); d.pe.classList.remove('dragging'); };
+        anim.oncancel = () => { d.ghost.remove(); d.pe.classList.remove('dragging'); };
+      } else {
+        d.ghost.remove();
+        d.pe.classList.remove('dragging');
+      }
+    } else {
+      d.ghost.remove();
+      d.pe.classList.remove('dragging');
     }
     if (!d.moved && d.wasSelected) {
       this.selected = null;

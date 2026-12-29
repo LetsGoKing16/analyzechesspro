@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0c0f14" />
+  <script>try{var t=localStorage.getItem('uiTheme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}</script>
   <meta name="description" content="Official Privacy Policy, Terms of Use, and Intellectual Property / No-Copying Notice for AnalyzeChessPro." />
   <title>Privacy Policy, Terms &amp; Copyright — AnalyzeChessPro</title>
   <link rel="icon" href="/pieces/cburnett/wN.svg" type="image/svg+xml" />
@@ -60,6 +61,10 @@
       <nav class="pub-links">
         <a href="/why.html">Why AnalyzeChessPro</a>
         <a href="/privacy.html" class="cur">Privacy &amp; Legal</a>
+        <button type="button" class="rail-util theme-toggle-btn" id="pubThemeToggle" title="Toggle light or dark mode" aria-label="Toggle light or dark mode" style="width:34px;height:34px;border:1px solid var(--border)">
+          <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
         <a href="/" class="btn-link">Open App →</a>
       </nav>
     </header>
@@ -133,5 +138,16 @@
       </div>
     </footer>
   </div>
+  <script>
+    (function(){
+      var b=document.getElementById('pubThemeToggle');
+      if(!b)return;
+      b.onclick=function(){
+        var next=document.documentElement.dataset.theme==='light'?'dark':'light';
+        document.documentElement.dataset.theme=next;
+        try{localStorage.setItem('uiTheme',next);}catch(e){}
+      };
+    })();
+  </script>
 </body>
 </html>

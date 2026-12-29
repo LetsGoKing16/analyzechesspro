@@ -20,6 +20,28 @@ const BOARD_THEMES = [
 let currentUser = null;
 const userKey = (k) => (currentUser ? `u:${currentUser.id}:${k}` : k);
 
+function applyUiTheme(mode) {
+  const next = mode === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('uiTheme', next); } catch { /* ignore */ }
+  if (currentUser) store.set(userKey('uiTheme'), next);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', next === 'light' ? '#f1f4f8' : '#0c0f14');
+  document.querySelectorAll('.theme-toggle-btn').forEach((btn) => {
+    btn.title = next === 'light' ? 'Switch to dark mode' : 'Switch to light mode';
+    btn.setAttribute('aria-pressed', next === 'light' ? 'true' : 'false');
+  });
+}
+applyUiTheme((() => { try { return localStorage.getItem('uiTheme') || 'dark'; } catch { return 'dark'; } })());
+
+document.querySelectorAll('.theme-toggle-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applyUiTheme(next);
+    toast(next === 'light' ? 'Light mode enabled' : 'Dark mode enabled', 1100);
+  });
+});
+
 function applyBoardTheme(themeId) {
   document.documentElement.dataset.board = themeId;
   store.set(userKey('boardTheme'), themeId);
@@ -170,7 +192,9 @@ async function enterSignedInState(user) {
   $('#appShell').hidden = false;
   renderAccountUi(user);
 
-  // Restore this user's personal board theme & piece set
+  // Restore this user's personal UI theme, board theme & piece set
+  const myUiTheme = store.get(userKey('uiTheme'), (() => { try { return localStorage.getItem('uiTheme') || 'dark'; } catch { return 'dark'; } })());
+  applyUiTheme(myUiTheme);
   const myTheme = store.get(userKey('boardTheme'), 'green');
   applyBoardTheme(myTheme);
   const myPset = store.get(userKey('pieceSet'), 'cburnett');
