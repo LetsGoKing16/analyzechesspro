@@ -25,7 +25,7 @@ AnalyzeChessPro uses **WebSockets** for live multiplayer and a Node.js backend, 
 1. Push this repo to GitHub.
 2. Go to [render.com](https://render.com) → **New +** → **Blueprint** → select the repo.
 3. Render reads `render.yaml` and gives you a live HTTPS URL (`https://analyzechesspro.onrender.com`).
-   *(Tip: attach a Render Persistent Disk mounted at `/data` and set `DATA_DIR=/data` so user accounts & saved games persist across redeploys.)*
+4. **Permanent Accounts & Saved Data (Free Forever):** By default on Render Free, local files under `/tmp` reset when the server restarts or redeploys. To save all user accounts, login sessions, saved analyses, games, XP, and streaks **forever**, create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com), copy its connection string, and add it in Render → **Environment** as `DATABASE_URL`. Tables are created automatically on startup (`GET /api/health` will show `"storage":"postgres","persistent":true`).
 
 ### Option 2: Railway / Fly.io / Docker
 A production `Dockerfile` is included:

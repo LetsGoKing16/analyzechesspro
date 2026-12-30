@@ -12,3 +12,5 @@ services:
         value: production
       - key: DATA_DIR
         value: /tmp/analyzechesspro-data
+      # Add DATABASE_URL in the Render Dashboard (e.g. from free Neon/Supabase Postgres)
+      # so user accounts, logins, saved analyses, streaks & games persist forever across deploys.

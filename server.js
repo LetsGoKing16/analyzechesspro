@@ -6,17 +6,18 @@ const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Chess } = require('chess.js');
 
+const { createStore } = require('./db');
+
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT, 'data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
-const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
-const ANALYSES_FILE = path.join(DATA_DIR, 'analyses.json');
-const GAMES_FILE = path.join(DATA_DIR, 'games.json');
+const store = createStore({ dataDir: DATA_DIR, databaseUrl: process.env.DATABASE_URL });
 const SESSION_COOKIE = 'analyzechesspro_session';
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// 400 days is the maximum persistent cookie lifetime honored by modern browsers.
+const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
+const SESSION_REFRESH_WINDOW_MS = 390 * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------- Plan Tiers & Review Stages
 const PLANS = {
@@ -159,42 +160,22 @@ const PLANS = {
   },
 };
 
-function ensureDataFiles() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(USERS_FILE)) fs.writeFileSync(USERS_FILE, '[]');
-  if (!fs.existsSync(SESSIONS_FILE)) fs.writeFileSync(SESSIONS_FILE, '{}');
-  if (!fs.existsSync(ANALYSES_FILE)) fs.writeFileSync(ANALYSES_FILE, '[]');
-  if (!fs.existsSync(GAMES_FILE)) fs.writeFileSync(GAMES_FILE, '[]');
-}
-
-function readJson(file, fallback) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {
-    return fallback;
-  }
-}
-
-function writeJson(file, data) {
-  ensureDataFiles();
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, file);
-}
-
-ensureDataFiles();
-const users = readJson(USERS_FILE, []);
-const sessions = readJson(SESSIONS_FILE, {});
-const savedAnalyses = readJson(ANALYSES_FILE, []);
-const savedGames = readJson(GAMES_FILE, []);
+let users = [];
+let sessions = {};
+let savedAnalyses = [];
+let savedGames = [];
+let storageMeta = { mode: 'file', persistent: false };
 const guestUsage = new Map(); // ip -> { date, count }
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
-function saveUsers() { writeJson(USERS_FILE, users); }
-function saveSessions() { writeJson(SESSIONS_FILE, sessions); }
-function saveAnalyses() { writeJson(ANALYSES_FILE, savedAnalyses); }
-function saveGames() { writeJson(GAMES_FILE, savedGames); }
+function persistUserBg(user) {
+  store.upsertUser(user, users).catch((err) => console.error('Failed to persist user:', err.message));
+}
+
+function deleteSessionBg(token) {
+  store.deleteSession(token, sessions).catch((err) => console.error('Failed to delete session:', err.message));
+}
 
 function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
   const hash = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -244,12 +225,12 @@ function getSessionUser(req) {
   if (!sess) return null;
   if (Date.now() > sess.expiresAt) {
     delete sessions[token];
-    saveSessions();
+    deleteSessionBg(token);
     return null;
   }
   const user = users.find((u) => u.id === sess.userId);
   if (!user) return null;
-  return { user, token };
+  return { user, token, sess };
 }
 
 function getUsageToday(user, ip) {
@@ -257,7 +238,7 @@ function getUsageToday(user, ip) {
   if (user) {
     if (!user.reviewUsage || user.reviewUsage.date !== today) {
       user.reviewUsage = { date: today, count: 0 };
-      saveUsers();
+      persistUserBg(user);
     }
     return user.reviewUsage;
   }
@@ -337,7 +318,6 @@ function recordLoginStreak(user) {
   if (s.loginDays.length > 90) s.loginDays = s.loginDays.slice(-90);
   const xpGained = 25;
   user.xp += xpGained;
-  saveUsers();
   return { incremented: true, freezeUsed, xpGained };
 }
 
@@ -349,6 +329,7 @@ function recordAnalysisProgress(user, { isNew, isReview } = {}) {
   const prevToday = a.history[today] || 0;
   let xpGained = 0;
   let goalJustHit = false;
+  let dirty = false;
 
   if (isNew || isReview) {
     a.history[today] = prevToday + 1;
@@ -367,9 +348,9 @@ function recordAnalysisProgress(user, { isNew, isReview } = {}) {
       xpGained += 75;
     }
     user.xp += xpGained;
-    saveUsers();
+    dirty = true;
   }
-  return { xpGained, goalJustHit, todayAnalyzed: a.history[today] || 0, dailyGoal: a.dailyGoal };
+  return { xpGained, goalJustHit, todayAnalyzed: a.history[today] || 0, dailyGoal: a.dailyGoal, dirty };
 }
 
 function getLevelInfo(xp) {
@@ -464,6 +445,14 @@ async function handleAuth(req, res, url) {
   try {
     if (p === '/api/auth/me' && req.method === 'GET') {
       const streakEvent = currentUser ? recordLoginStreak(currentUser) : null;
+      if (currentUser && streakEvent?.incremented) {
+        await store.upsertUser(currentUser, users);
+      }
+      if (sessInfo && sessInfo.sess.expiresAt - Date.now() < SESSION_REFRESH_WINDOW_MS) {
+        sessInfo.sess.expiresAt = Date.now() + SESSION_TTL_MS;
+        await store.upsertSession(sessInfo.token, sessInfo.sess, sessions);
+        setSessionCookie(req, res, sessInfo.token);
+      }
       const usage = getUsageToday(currentUser, ip);
       const planId = currentUser && PLANS[currentUser.plan] ? currentUser.plan : 'free';
       return sendJson(res, 200, {
@@ -511,11 +500,22 @@ async function handleAuth(req, res, url) {
       };
       const streakEvent = recordLoginStreak(user);
       users.push(user);
-      saveUsers();
+      try {
+        await store.upsertUser(user, users);
+      } catch (err) {
+        users.pop();
+        throw err;
+      }
 
       const token = crypto.randomBytes(32).toString('hex');
-      sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
-      saveSessions();
+      const sess = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
+      sessions[token] = sess;
+      try {
+        await store.upsertSession(token, sess, sessions);
+      } catch (err) {
+        delete sessions[token];
+        throw err;
+      }
       setSessionCookie(req, res, token);
       return sendJson(res, 201, { user: publicUser(user, ip), streakEvent, activePlan: user.plan, plans: PLANS });
     }
@@ -532,9 +532,18 @@ async function handleAuth(req, res, url) {
         return sendJson(res, 401, { error: 'Invalid credentials. Please try again.' });
       }
       const streakEvent = recordLoginStreak(user);
+      if (streakEvent?.incremented) {
+        await store.upsertUser(user, users);
+      }
       const token = crypto.randomBytes(32).toString('hex');
-      sessions[token] = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
-      saveSessions();
+      const sess = { userId: user.id, expiresAt: Date.now() + SESSION_TTL_MS };
+      sessions[token] = sess;
+      try {
+        await store.upsertSession(token, sess, sessions);
+      } catch (err) {
+        delete sessions[token];
+        throw err;
+      }
       setSessionCookie(req, res, token);
       return sendJson(res, 200, { user: publicUser(user, ip), streakEvent, activePlan: user.plan, plans: PLANS });
     }
@@ -542,7 +551,7 @@ async function handleAuth(req, res, url) {
     if (p === '/api/auth/logout' && req.method === 'POST') {
       if (sessInfo?.token) {
         delete sessions[sessInfo.token];
-        saveSessions();
+        await store.deleteSession(sessInfo.token, sessions);
       }
       clearSessionCookie(req, res);
       return sendJson(res, 200, { ok: true, activePlan: 'free', plans: PLANS });
@@ -558,7 +567,7 @@ async function handleAuth(req, res, url) {
         return sendJson(res, 400, { error: 'Unknown plan selected.' });
       }
       currentUser.plan = planId;
-      saveUsers();
+      await store.upsertUser(currentUser, users);
       return sendJson(res, 200, { ok: true, user: publicUser(currentUser, ip), activePlan: planId, plans: PLANS });
     }
 
@@ -578,7 +587,7 @@ async function handleAuth(req, res, url) {
       usage.count += 1;
       if (currentUser) {
         currentUser.totalReviews = (currentUser.totalReviews || 0) + 1;
-        saveUsers();
+        await store.upsertUser(currentUser, users);
       }
       return sendJson(res, 200, {
         ok: true,
@@ -773,22 +782,26 @@ async function handleUserData(req, res, url) {
       if (existing) {
         const newlyReviewed = !!payload.review && !existing.hasReview;
         Object.assign(existing, payload);
-        saveAnalyses();
+        await store.upsertAnalysis(existing, savedAnalyses);
         const reward = recordAnalysisProgress(user, { isNew: false, isReview: newlyReviewed });
+        if (reward?.dirty) await store.upsertUser(user, users);
         return sendJson(res, 200, { item: existing, reward, user: publicUser(user, req.socket?.remoteAddress || 'local') });
       }
       const item = { id: crypto.randomUUID(), userId: user.id, createdAt: now, ...payload };
       savedAnalyses.push(item);
       // Cap per user at 150 saved analyses
       const mine = savedAnalyses.filter((a) => a.userId === user.id).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      const dropIds = new Set();
       if (mine.length > 150) {
-        const dropIds = new Set(mine.slice(150).map((a) => a.id));
+        mine.slice(150).forEach((a) => dropIds.add(a.id));
         for (let i = savedAnalyses.length - 1; i >= 0; i--) {
           if (dropIds.has(savedAnalyses[i].id)) savedAnalyses.splice(i, 1);
         }
       }
-      saveAnalyses();
+      await store.upsertAnalysis(item, savedAnalyses);
+      if (dropIds.size) await store.deleteAnalysesByIds([...dropIds], user.id, savedAnalyses);
       const reward = recordAnalysisProgress(user, { isNew: true, isReview: !!payload.review });
+      if (reward?.dirty) await store.upsertUser(user, users);
       return sendJson(res, 201, { item, reward, user: publicUser(user, req.socket?.remoteAddress || 'local') });
     }
 
@@ -797,7 +810,7 @@ async function handleUserData(req, res, url) {
       const idx = savedAnalyses.findIndex((a) => a.id === am[1] && a.userId === user.id);
       if (idx < 0) return sendJson(res, 404, { error: 'Saved analysis not found.' });
       savedAnalyses.splice(idx, 1);
-      saveAnalyses();
+      await store.deleteAnalysis(am[1], user.id, savedAnalyses);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -808,7 +821,7 @@ async function handleUserData(req, res, url) {
       const g = Number(body.goal);
       if (![1, 2, 3, 5].includes(g)) return sendJson(res, 400, { error: 'Goal must be 1, 2, 3, or 5 games.' });
       user.analysisStreak.dailyGoal = g;
-      saveUsers();
+      await store.upsertUser(user, users);
       return sendJson(res, 200, { ok: true, user: publicUser(user, req.socket?.remoteAddress || 'local') });
     }
 
@@ -823,7 +836,7 @@ async function handleUserData(req, res, url) {
       user.claimedMilestones.push(id);
       user.xp += ms.rewardXp;
       if (ms.rewardFreeze) user.streak.freezes += ms.rewardFreeze;
-      saveUsers();
+      await store.upsertUser(user, users);
       return sendJson(res, 200, { ok: true, claimed: ms, user: publicUser(user, req.socket?.remoteAddress || 'local') });
     }
 
@@ -849,13 +862,15 @@ async function handleUserData(req, res, url) {
       };
       savedGames.unshift(item);
       const mine = savedGames.filter((g) => g.userId === user.id);
+      const dropIds = new Set();
       if (mine.length > 50) {
-        const dropIds = new Set(mine.slice(50).map((g) => g.id));
+        mine.slice(50).forEach((g) => dropIds.add(g.id));
         for (let i = savedGames.length - 1; i >= 0; i--) {
           if (dropIds.has(savedGames[i].id)) savedGames.splice(i, 1);
         }
       }
-      saveGames();
+      await store.upsertGame(item, savedGames);
+      if (dropIds.size) await store.deleteGamesByIds([...dropIds], user.id, savedGames);
       return sendJson(res, 201, { item });
     }
 
@@ -864,7 +879,7 @@ async function handleUserData(req, res, url) {
       const idx = savedGames.findIndex((g) => g.id === gm[1] && g.userId === user.id);
       if (idx < 0) return sendJson(res, 404, { error: 'Game not found.' });
       savedGames.splice(idx, 1);
-      saveGames();
+      await store.deleteGame(gm[1], user.id, savedGames);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -880,7 +895,13 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (url.pathname === '/api/health') {
-    return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()), version: '1.0.0' });
+    return sendJson(res, 200, {
+      ok: true,
+      uptime: Math.round(process.uptime()),
+      version: '1.0.0',
+      storage: storageMeta.mode,
+      persistent: storageMeta.persistent,
+    });
   }
   if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/account/')) return handleAuth(req, res, url);
   if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games') || url.pathname.startsWith('/api/streak/')) return handleUserData(req, res, url);
@@ -1022,11 +1043,32 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, HOST, () => console.log(`AnalyzeChessPro running at http://localhost:${PORT} (bound ${HOST}:${PORT})`));
+async function start() {
+  const loaded = await store.init();
+  users = loaded.users;
+  sessions = loaded.sessions;
+  savedAnalyses = loaded.analyses;
+  savedGames = loaded.games;
+  storageMeta = { mode: loaded.mode, persistent: loaded.persistent };
+  server.listen(PORT, HOST, () => {
+    console.log(`AnalyzeChessPro running at http://localhost:${PORT} (bound ${HOST}:${PORT}) · storage=${storageMeta.mode} persistent=${storageMeta.persistent}`);
+    if (!storageMeta.persistent && process.env.NODE_ENV === 'production') {
+      console.warn('WARNING: DATABASE_URL is not set. Accounts & saved games use local files and may be wiped on free hosting restarts.');
+    }
+  });
+}
+
+start().catch((err) => {
+  console.error('Failed to start AnalyzeChessPro server:', err);
+  process.exit(1);
+});
 
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
-    server.close(() => process.exit(0));
+    server.close(async () => {
+      await store.close();
+      process.exit(0);
+    });
     setTimeout(() => process.exit(0), 5000).unref();
   });
 }
