@@ -21,6 +21,7 @@ function createStore({ dataDir, databaseUrl }) {
   const sessionsFile = path.join(dataDir, 'sessions.json');
   const analysesFile = path.join(dataDir, 'analyses.json');
   const gamesFile = path.join(dataDir, 'games.json');
+  const analyticsFile = path.join(dataDir, 'analytics.json');
 
   const isPg = Boolean(databaseUrl && String(databaseUrl).trim());
   let pool = null;
@@ -31,6 +32,7 @@ function createStore({ dataDir, databaseUrl }) {
     if (!fs.existsSync(sessionsFile)) fs.writeFileSync(sessionsFile, '{}');
     if (!fs.existsSync(analysesFile)) fs.writeFileSync(analysesFile, '[]');
     if (!fs.existsSync(gamesFile)) fs.writeFileSync(gamesFile, '[]');
+    if (!fs.existsSync(analyticsFile)) fs.writeFileSync(analyticsFile, '{}');
   }
 
   function readJson(file, fallback) {
@@ -104,6 +106,17 @@ function createStore({ dataDir, databaseUrl }) {
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
           CREATE INDEX IF NOT EXISTS acp_games_user_idx ON acp_games (user_id);
+          CREATE TABLE IF NOT EXISTS acp_daily_stats (
+            day TEXT PRIMARY KEY,
+            page_views INTEGER NOT NULL DEFAULT 0,
+            unique_visitors INTEGER NOT NULL DEFAULT 0,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+          CREATE TABLE IF NOT EXISTS acp_daily_visitors (
+            day TEXT NOT NULL,
+            visitor_hash TEXT NOT NULL,
+            PRIMARY KEY (day, visitor_hash)
+          );
         `);
 
         const now = Date.now();
@@ -243,6 +256,92 @@ function createStore({ dataDir, databaseUrl }) {
     writeJson(gamesFile, allGames);
   }
 
+  async function recordVisit(day, visitorHash) {
+    if (isPg && pool) {
+      await pool.query(
+        `INSERT INTO acp_daily_stats (day, page_views, unique_visitors, updated_at)
+         VALUES ($1, 1, 0, NOW())
+         ON CONFLICT (day) DO UPDATE SET
+           page_views = acp_daily_stats.page_views + 1,
+           updated_at = NOW()`,
+        [day],
+      );
+      const ins = await pool.query(
+        `INSERT INTO acp_daily_visitors (day, visitor_hash)
+         VALUES ($1, $2)
+         ON CONFLICT (day, visitor_hash) DO NOTHING`,
+        [day, visitorHash],
+      );
+      if (ins.rowCount > 0) {
+        await pool.query(
+          `UPDATE acp_daily_stats
+           SET unique_visitors = unique_visitors + 1, updated_at = NOW()
+           WHERE day = $1`,
+          [day],
+        );
+      }
+      return;
+    }
+    const map = readJson(analyticsFile, {});
+    if (!map[day]) map[day] = { pageViews: 0, visitors: [] };
+    map[day].pageViews += 1;
+    if (!map[day].visitors.includes(visitorHash)) {
+      map[day].visitors.push(visitorHash);
+    }
+    writeJson(analyticsFile, map);
+  }
+
+  async function getAnalytics(days = 30) {
+    const cutoff = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+    if (isPg && pool) {
+      const [dailyRes, totalsRes, uniqueAllRes] = await Promise.all([
+        pool.query(
+          'SELECT day, page_views, unique_visitors FROM acp_daily_stats WHERE day >= $1 ORDER BY day ASC',
+          [cutoff],
+        ),
+        pool.query(
+          'SELECT COALESCE(SUM(page_views), 0) AS total_views, COALESCE(SUM(unique_visitors), 0) AS total_daily_uniques FROM acp_daily_stats',
+        ),
+        pool.query('SELECT COUNT(DISTINCT visitor_hash) AS all_uniques FROM acp_daily_visitors'),
+      ]);
+      const byDay = {};
+      for (const r of dailyRes.rows) {
+        byDay[r.day] = {
+          pageViews: Number(r.page_views) || 0,
+          uniqueVisitors: Number(r.unique_visitors) || 0,
+        };
+      }
+      return {
+        byDay,
+        totalPageViews: Number(totalsRes.rows[0]?.total_views) || 0,
+        totalDailyUniques: Number(totalsRes.rows[0]?.total_daily_uniques) || 0,
+        uniqueVisitorsAllTime: Number(uniqueAllRes.rows[0]?.all_uniques) || 0,
+      };
+    }
+
+    const map = readJson(analyticsFile, {});
+    const byDay = {};
+    let totalPageViews = 0;
+    let totalDailyUniques = 0;
+    const allVisitors = new Set();
+    for (const [day, entry] of Object.entries(map)) {
+      const pv = Number(entry?.pageViews) || 0;
+      const list = Array.isArray(entry?.visitors) ? entry.visitors : [];
+      totalPageViews += pv;
+      totalDailyUniques += list.length;
+      list.forEach((h) => allVisitors.add(h));
+      if (day >= cutoff) {
+        byDay[day] = { pageViews: pv, uniqueVisitors: list.length };
+      }
+    }
+    return {
+      byDay,
+      totalPageViews,
+      totalDailyUniques,
+      uniqueVisitorsAllTime: allVisitors.size,
+    };
+  }
+
   async function close() {
     if (pool) {
       await pool.end().catch(() => {});
@@ -262,6 +361,8 @@ function createStore({ dataDir, databaseUrl }) {
     upsertGame,
     deleteGame,
     deleteGamesByIds,
+    recordVisit,
+    getAnalytics,
     close,
   };
 }

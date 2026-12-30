@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Owner Stats — AnalyzeChessPro</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('uiTheme');
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #161d26;
+      --panel-2: #1d2632;
+      --line: #283444;
+      --text: #e9eef5;
+      --muted: #8ea0b5;
+      --accent: #3ecf8e;
+      --accent-2: #5b8ff9;
+      --gold: #f0b940;
+      --danger: #ef5350;
+      --shadow: 0 12px 32px rgba(0,0,0,0.32);
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --panel-2: #f8fafc;
+      --line: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #15803d;
+      --accent-2: #2563eb;
+      --gold: #b45309;
+      --danger: #dc2626;
+      --shadow: 0 10px 26px rgba(15,23,42,0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+    header.top {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      flex-wrap: wrap; margin-bottom: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+    .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted);
+    }
+    .badge.live { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+    .badge .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.8s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.82); } }
+    .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+      border-radius: 10px; padding: 8px 12px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: .15s ease; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    [data-theme="dark"] button.primary, :root:not([data-theme="light"]) button.primary { color: #062116; }
+    button.primary:hover { filter: brightness(1.06); }
+    button.danger { color: var(--danger); }
+    a.link { color: var(--muted); text-decoration: none; font-size: 13px; padding: 8px 10px; }
+    a.link:hover { color: var(--text); }
+
+    .gate {
+      max-width: 440px; margin: 72px auto; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 18px; padding: 28px; box-shadow: var(--shadow);
+    }
+    .gate h1 { margin: 0 0 8px; font-size: 22px; }
+    .gate p { margin: 0 0 18px; color: var(--muted); line-height: 1.5; font-size: 14px; }
+    .gate .row { display: flex; gap: 8px; }
+    .gate input { flex: 1; min-width: 0; }
+    .err { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+    .setup-box {
+      background: var(--panel-2); border: 1px dashed var(--line); border-radius: 12px;
+      padding: 14px; font-size: 13px; color: var(--muted); line-height: 1.55; margin-top: 12px;
+    }
+    .setup-box code { background: var(--bg); padding: 2px 6px; border-radius: 6px; color: var(--text); }
+
+    .grid-kpi {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+      padding: 18px; box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .kpi-val { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; margin: 6px 0 4px; line-height: 1.05; }
+    .kpi-sub { font-size: 12.5px; color: var(--muted); }
+    .kpi-val.accent { color: var(--accent); }
+    .kpi-val.blue { color: var(--accent-2); }
+    .kpi-val.gold { color: var(--gold); }
+
+    .row-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 18px; }
+    @media (max-width: 880px) { .row-2 { grid-template-columns: 1fr; } }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .card-head h2 { margin: 0; font-size: 16px; }
+    .seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+    .seg button {
+      border: 0; background: transparent; padding: 5px 10px; border-radius: 7px;
+      font-size: 12.5px; color: var(--muted);
+    }
+    .seg button.active { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+
+    .chart-box { position: relative; width: 100%; height: 240px; }
+    .chart-box svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .chart-tip {
+      position: absolute; pointer-events: none; background: var(--panel-2); border: 1px solid var(--line);
+      border-radius: 10px; padding: 8px 10px; font-size: 12px; box-shadow: var(--shadow);
+      transform: translate(-50%, -115%); white-space: nowrap; display: none; z-index: 5;
+    }
+
+    .plan-row { margin-bottom: 12px; }
+    .plan-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; }
+    .bar-bg { height: 9px; border-radius: 999px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .3s ease; }
+
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    tr:last-child td { border-bottom: 0; }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+    }
+    .pill.plus { color: #5b8ff9; border-color: rgba(91,143,249,.4); }
+    .pill.pro { color: #26c2a3; border-color: rgba(38,194,163,.4); }
+    .pill.promax { color: #f0b940; border-color: rgba(240,185,64,.4); }
+    .muted { color: var(--muted); }
+    .hidden { display: none !important; }
+    .foot-note { margin-top: 18px; font-size: 12.5px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>AnalyzeChessPro · Owner Stats</span>
+        <span id="liveBadge" class="badge live hidden"><span class="pulse"></span><span id="liveText">0 online</span></span>
+      </div>
+      <div class="actions">
+        <a class="link" href="/">← Back to App</a>
+        <select id="rangeSelect" class="hidden" title="Date range">
+          <option value="7">Last 7 days</option>
+          <option value="14">Last 14 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+        </select>
+        <button id="refreshBtn" class="hidden">↻ Refresh</button>
+        <button id="themeBtn" title="Switch light / dark theme">◐ Theme</button>
+        <button id="logoutBtn" class="danger hidden">Log out</button>
+      </div>
+    </header>
+
+    <section id="gateView" class="gate hidden">
+      <h1>Private Owner Dashboard</h1>
+      <p>Enter your <code>ADMIN_KEY</code> to view live visitor traffic, user growth, and game analysis stats.</p>
+      <form id="loginForm">
+        <div class="row">
+          <input id="keyInput" type="password" placeholder="Enter ADMIN_KEY" autocomplete="current-password" required />
+          <button type="submit" class="primary">Unlock</button>
+        </div>
+        <div id="gateErr" class="err"></div>
+      </form>
+      <div id="setupHint" class="setup-box hidden">
+        <b>One-time setup needed:</b><br />
+        In Render Dashboard → <b>Environment</b>, add:<br />
+        <code>ADMIN_KEY</code> = <em>your private password</em><br />
+        Then click <b>Save Changes</b> and refresh this page.
+      </div>
+    </section>
+
+    <main id="dashView" class="hidden">
+      <section class="grid-kpi" id="kpiGrid"></section>
+
+      <section class="row-2">
+        <div class="card">
+          <div class="card-head">
+            <h2>Daily Growth</h2>
+            <div class="seg" id="metricTabs">
+              <button data-metric="uniqueVisitors" class="active">Visitors</button>
+              <button data-metric="pageViews">Page Views</button>
+              <button data-metric="signups">Signups</button>
+              <button data-metric="analyses">Analyses</button>
+            </div>
+          </div>
+          <div class="chart-box" id="chartBox">
+            <svg id="chartSvg" viewBox="0 0 700 220" preserveAspectRatio="none"></svg>
+            <div id="chartTip" class="chart-tip"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Account Breakdown</h2></div>
+          <div id="planBars"></div>
+          <div style="border-top:1px solid var(--line); margin:16px 0 12px;"></div>
+          <div id="quickFacts" class="muted" style="font-size:13px; line-height:1.7;"></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Recent Accounts</h2>
+          <span class="muted" id="acctCountLabel" style="font-size:13px;"></span>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Email</th>
+                <th>Plan</th>
+                <th>Level</th>
+                <th>Streak</th>
+                <th>Analyzed</th>
+                <th>Joined</th>
+                <th>Last Active</th>
+              </tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="foot-note" id="footNote"></div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const $ = (s) => document.querySelector(s);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      let lastData = null;
+      let activeMetric = 'uniqueVisitors';
+      let refreshTimer = null;
+
+      $('#themeBtn').onclick = () => {
+        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem('uiTheme', next); } catch (e) {}
+        if (lastData) renderChart(lastData.series);
+      };
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, opts);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function showGate(configured, msg = '') {
+        $('#gateView').classList.remove('hidden');
+        $('#dashView').classList.add('hidden');
+        $('#liveBadge').classList.add('hidden');
+        $('#rangeSelect').classList.add('hidden');
+        $('#refreshBtn').classList.add('hidden');
+        $('#logoutBtn').classList.add('hidden');
+        $('#setupHint').classList.toggle('hidden', configured);
+        $('#loginForm').classList.toggle('hidden', !configured);
+        $('#gateErr').textContent = msg;
+        if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+      }
+
+      function showDash() {
+        $('#gateView').classList.add('hidden');
+        $('#dashView').classList.remove('hidden');
+        $('#liveBadge').classList.remove('hidden');
+        $('#rangeSelect').classList.remove('hidden');
+        $('#refreshBtn').classList.remove('hidden');
+        $('#logoutBtn').classList.remove('hidden');
+        if (!refreshTimer) refreshTimer = setInterval(loadStats, 30000);
+      }
+
+      function fmtNum(n) {
+        return Number(n || 0).toLocaleString();
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return '—';
+        try { return new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+        catch { return iso; }
+      }
+
+      function renderKpis(d) {
+        const t = d.totals;
+        const cards = [
+          { label: 'Unique Visitors Today', val: fmtNum(t.visitorsToday), cls: 'accent', sub: `${fmtNum(t.visitors7d)} last 7d · ${fmtNum(t.visitorsAllTime)} all-time` },
+          { label: 'Page Views Today', val: fmtNum(t.pageViewsToday), cls: 'blue', sub: `${fmtNum(t.pageViews7d)} last 7d · ${fmtNum(t.pageViewsAllTime)} all-time` },
+          { label: 'Total Accounts', val: fmtNum(t.accounts), cls: '', sub: `+${fmtNum(t.signupsToday)} today · +${fmtNum(t.signups7d)} last 7d` },
+          { label: 'Active Users (Today)', val: fmtNum(t.activeToday), cls: 'accent', sub: `${fmtNum(t.active7d)} weekly · ${fmtNum(t.active30d)} monthly` },
+          { label: 'Saved Analyses', val: fmtNum(t.savedAnalyses), cls: 'gold', sub: `${fmtNum(t.totalReviews)} AI reviews run` },
+          { label: 'Played Games', val: fmtNum(t.playedGames), cls: '', sub: `${fmtNum(t.activeSessions)} active sessions` },
+        ];
+        $('#kpiGrid').innerHTML = cards.map((c) => `
+          <div class="card">
+            <div class="kpi-label">${esc(c.label)}</div>
+            <div class="kpi-val ${c.cls}">${c.val}</div>
+            <div class="kpi-sub">${esc(c.sub)}</div>
+          </div>
+        `).join('');
+      }
+
+      function renderChart(series) {
+        const svg = $('#chartSvg');
+        const tip = $('#chartTip');
+        const box = $('#chartBox');
+        const W = 700, H = 220, padL = 34, padR = 12, padT = 16, padB = 26;
+        const innerW = W - padL - padR;
+        const innerH = H - padT - padB;
+        const vals = series.map((r) => Number(r[activeMetric]) || 0);
+        const maxVal = Math.max(4, ...vals);
+        const barColor = {
+          uniqueVisitors: '#3ecf8e',
+          pageViews: '#5b8ff9',
+          signups: '#f0b940',
+          analyses: '#a78bfa',
+        }[activeMetric] || '#3ecf8e';
+
+        const gridLines = [0, 0.5, 1].map((p) => {
+          const y = padT + innerH * (1 - p);
+          const lbl = Math.round(maxVal * p);
+          return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.12" />`
+            + `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="currentColor" opacity="0.55" font-size="11">${lbl}</text>`;
+        }).join('');
+
+        const step = innerW / Math.max(1, series.length);
+        const bw = Math.max(3, Math.min(24, step * 0.68));
+        const bars = series.map((r, i) => {
+          const v = Number(r[activeMetric]) || 0;
+          const h = (v / maxVal) * innerH;
+          const x = padL + i * step + (step - bw) / 2;
+          const y = padT + innerH - h;
+          return `<rect class="bar-hit" data-i="${i}" x="${x}" y="${y}" width="${bw}" height="${Math.max(2, h)}" rx="4" fill="${barColor}" fill-opacity="${v > 0 ? 0.92 : 0.16}" style="cursor:pointer" />`;
+        }).join('');
+
+        const xLabels = [0, Math.floor((series.length - 1) / 2), series.length - 1]
+          .filter((v, idx, arr) => arr.indexOf(v) === idx)
+          .map((i) => {
+            const x = padL + i * step + step / 2;
+            const d = series[i]?.day || '';
+            return `<text x="${x}" y="${H - 6}" text-anchor="middle" fill="currentColor" opacity="0.6" font-size="11">${d.slice(5)}</text>`;
+          }).join('');
+
+        svg.innerHTML = gridLines + bars + xLabels;
+
+        svg.querySelectorAll('.bar-hit').forEach((el) => {
+          el.addEventListener('mouseenter', (ev) => {
+            const row = series[Number(el.dataset.i)];
+            const rect = box.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            tip.style.left = `${Math.max(70, Math.min(rect.width - 70, r.left - rect.left + r.width / 2))}px`;
+            tip.style.top = `${Math.max(46, r.top - rect.top)}px`;
+            tip.innerHTML = `<b>${esc(row.day)}</b><br/>Visitors: ${row.uniqueVisitors} · Views: ${row.pageViews}<br/>Signups: ${row.signups} · Analyses: ${row.analyses}`;
+            tip.style.display = 'block';
+          });
+          el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+        });
+      }
+
+      function renderBreakdown(d) {
+        const total = Math.max(1, d.totals.accounts);
+        const plans = [
+          { id: 'free', name: 'Free', color: '#8ea0b5' },
+          { id: 'plus', name: 'Plus', color: '#5b8ff9' },
+          { id: 'pro', name: 'Pro', color: '#26c2a3' },
+          { id: 'promax', name: 'Pro Max', color: '#f0b940' },
+        ];
+        $('#planBars').innerHTML = plans.map((p) => {
+          const n = d.planCounts[p.id] || 0;
+          const pct = Math.round((n / total) * 100);
+          return `
+            <div class="plan-row">
+              <div class="plan-meta"><span><b>${p.name}</b></span><span class="muted">${n} (${d.totals.accounts ? pct : 0}%)</span></div>
+              <div class="bar-bg"><div class="bar-fill" style="width:${d.totals.accounts ? pct : 0}%; background:${p.color};"></div></div>
+            </div>`;
+        }).join('');
+
+        const best = d.bestDay?.day
+          ? `<b>${fmtNum(d.bestDay.uniqueVisitors)}</b> visitors (${esc(d.bestDay.day)})`
+          : '—';
+        const hrs = Math.floor((d.uptimeSeconds || 0) / 3600);
+        const mins = Math.floor(((d.uptimeSeconds || 0) % 3600) / 60);
+        $('#quickFacts').innerHTML = `
+          <div>• Storage: <b>${d.storage === 'postgres' ? 'Neon Postgres (permanent)' : 'Local JSON file'}</b></div>
+          <div>• Best day (${d.days}d): ${best}</div>
+          <div>• Live sockets: <b>${d.live.onlineSockets}</b> · Rooms: <b>${d.live.activeRooms}</b></div>
+          <div>• Server uptime: <b>${hrs}h ${mins}m</b></div>
+        `;
+      }
+
+      function renderUsers(d) {
+        const rows = d.recentUsers || [];
+        $('#acctCountLabel').textContent = `Showing latest ${rows.length} of ${d.totals.accounts}`;
+        if (!rows.length) {
+          $('#usersBody').innerHTML = `<tr><td colspan="8" class="muted" style="text-align:center; padding:24px;">No accounts registered yet.</td></tr>`;
+          return;
+        }
+        $('#usersBody').innerHTML = rows.map((u) => `
+          <tr>
+            <td><b>${esc(u.username)}</b></td>
+            <td class="muted">${esc(u.emailMasked)}</td>
+            <td><span class="pill ${esc(u.plan)}">${esc(u.plan)}</span></td>
+            <td>${esc(u.level)} <span class="muted">(${fmtNum(u.xp)} XP)</span></td>
+            <td>${u.streak ? '🔥 ' + u.streak + 'd' : '—'}</td>
+            <td>${fmtNum(u.analyzed)}</td>
+            <td class="muted">${fmtDate(u.createdAt)}</td>
+            <td class="muted">${fmtDate(u.lastActive)}</td>
+          </tr>
+        `).join('');
+      }
+
+      async function loadStats() {
+        try {
+          const days = Number($('#rangeSelect').value) || 30;
+          const d = await api(`/api/admin/stats?days=${days}`);
+          lastData = d;
+          showDash();
+          $('#liveText').textContent = `${d.live.activeNow} active now`;
+          renderKpis(d);
+          renderChart(d.series);
+          renderBreakdown(d);
+          renderUsers(d);
+          $('#footNote').textContent = `Updated ${new Date(d.generatedAt).toLocaleTimeString()} · Privacy-friendly anonymous counting (no cookies, no IPs stored, no third-party trackers).`;
+        } catch (err) {
+          if (err.status === 401) showGate(true);
+          else if (err.status === 503) showGate(false, '');
+          else $('#gateErr').textContent = err.message;
+        }
+      }
+
+      $('#metricTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-metric]');
+        if (!b) return;
+        activeMetric = b.dataset.metric;
+        document.querySelectorAll('#metricTabs button').forEach((x) => x.classList.toggle('active', x === b));
+        if (lastData) renderChart(lastData.series);
+      });
+
+      $('#rangeSelect').addEventListener('change', loadStats);
+      $('#refreshBtn').addEventListener('click', loadStats);
+
+      $('#loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('#gateErr').textContent = '';
+        try {
+          await api('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: $('#keyInput').value }),
+          });
+          $('#keyInput').value = '';
+          await loadStats();
+        } catch (err) {
+          $('#gateErr').textContent = err.message;
+        }
+      });
+
+      $('#logoutBtn').addEventListener('click', async () => {
+        await api('/api/admin/logout', { method: 'POST' }).catch(() => {});
+        lastData = null;
+        showGate(true);
+      });
+
+      (async () => {
+        try {
+          const st = await api('/api/admin/status');
+          if (!st.configured) return showGate(false);
+          if (!st.authenticated) return showGate(true);
+          await loadStats();
+        } catch (err) {
+          showGate(true, err.message);
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

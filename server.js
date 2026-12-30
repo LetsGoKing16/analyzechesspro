@@ -18,6 +18,13 @@ const SESSION_COOKIE = 'analyzechesspro_session';
 // 400 days is the maximum persistent cookie lifetime honored by modern browsers.
 const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 const SESSION_REFRESH_WINDOW_MS = 390 * 24 * 60 * 60 * 1000;
+const ADMIN_COOKIE = 'acp_admin';
+const ADMIN_KEY = String(process.env.ADMIN_KEY || '').trim();
+const VISITOR_SALT = process.env.VISITOR_SALT || crypto.createHash('sha256').update(process.env.DATABASE_URL || DATA_DIR).digest('hex').slice(0, 32);
+const TRACKED_PATHS = new Set(['/', '/index.html', '/why.html', '/privacy.html']);
+const BOT_RE = /(bot|crawl|spider|slurp|uptimerobot|pingdom|render|health|headless|preview|monitor|curl|wget)/i;
+const activeVisitors = new Map(); // visitorHash -> lastSeenTs
+const adminLoginAttempts = new Map(); // ip -> { count, resetAt }
 
 // ---------------------------------------------------------------- Plan Tiers & Review Stages
 const PLANS = {
@@ -889,6 +896,268 @@ async function handleUserData(req, res, url) {
   }
 }
 
+function getClientIp(req) {
+  return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'local';
+}
+
+function makeVisitorHash(req) {
+  const ip = getClientIp(req);
+  const ua = String(req.headers['user-agent'] || '').slice(0, 200);
+  return crypto.createHash('sha256').update(`${VISITOR_SALT}|${ip}|${ua}`).digest('hex').slice(0, 20);
+}
+
+function recordActiveVisitor(hash) {
+  const now = Date.now();
+  activeVisitors.set(hash, now);
+  if (activeVisitors.size > 5000) {
+    const cutoff = now - 5 * 60 * 1000;
+    for (const [k, ts] of activeVisitors) {
+      if (ts < cutoff) activeVisitors.delete(k);
+    }
+  }
+}
+
+function countActiveNow() {
+  const cutoff = Date.now() - 5 * 60 * 1000;
+  let n = 0;
+  for (const [k, ts] of activeVisitors) {
+    if (ts >= cutoff) n += 1;
+    else activeVisitors.delete(k);
+  }
+  return n;
+}
+
+function trackPageVisit(req, pathname) {
+  if (req.method !== 'GET') return;
+  if (!TRACKED_PATHS.has(pathname)) return;
+  const ua = String(req.headers['user-agent'] || '');
+  if (!ua || BOT_RE.test(ua)) return;
+  const hash = makeVisitorHash(req);
+  recordActiveVisitor(hash);
+  store.recordVisit(todayStr(), hash).catch((err) => console.error('Analytics record failed:', err.message));
+}
+
+function safeEqualSecret(a, b) {
+  const ha = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hb = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
+
+function makeAdminToken() {
+  return crypto.createHmac('sha256', ADMIN_KEY).update('acp-owner-session-v1').digest('hex');
+}
+
+function isAdminAuthorized(req) {
+  if (!ADMIN_KEY) return false;
+  const headerKey = req.headers['x-admin-key'];
+  if (headerKey && safeEqualSecret(headerKey, ADMIN_KEY)) return true;
+  const cookies = parseCookies(req);
+  const tok = cookies[ADMIN_COOKIE];
+  if (tok && safeEqualSecret(tok, makeAdminToken())) return true;
+  return false;
+}
+
+function setAdminCookie(req, res, token) {
+  const maxAge = 30 * 24 * 60 * 60;
+  const secure = isHttps(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${ADMIN_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`);
+}
+
+function clearAdminCookie(req, res) {
+  const secure = isHttps(req) ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `${ADMIN_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure}`);
+}
+
+function maskEmail(email) {
+  const s = String(email || '');
+  const idx = s.indexOf('@');
+  if (idx <= 1) return s ? '***' : '';
+  return `${s[0]}***${s.slice(idx)}`;
+}
+
+async function handleAdmin(req, res, url) {
+  const p = url.pathname;
+  const ip = getClientIp(req);
+
+  if (p === '/api/admin/status' && req.method === 'GET') {
+    return sendJson(res, 200, {
+      configured: Boolean(ADMIN_KEY),
+      authenticated: isAdminAuthorized(req),
+    });
+  }
+
+  if (p === '/api/admin/login' && req.method === 'POST') {
+    if (!ADMIN_KEY) {
+      return sendJson(res, 503, { error: 'ADMIN_KEY is not set in Render Environment Variables yet.' });
+    }
+    const now = Date.now();
+    const rec = adminLoginAttempts.get(ip);
+    if (rec && rec.resetAt > now && rec.count >= 8) {
+      return sendJson(res, 429, { error: 'Too many failed attempts. Please wait 15 minutes and try again.' });
+    }
+    let body;
+    try { body = await readBody(req); } catch (e) { return sendJson(res, 400, { error: e.message || 'Invalid JSON' }); }
+    const key = String(body.key || '').trim();
+    if (!safeEqualSecret(key, ADMIN_KEY)) {
+      const next = rec && rec.resetAt > now ? { count: rec.count + 1, resetAt: rec.resetAt } : { count: 1, resetAt: now + 15 * 60 * 1000 };
+      adminLoginAttempts.set(ip, next);
+      return sendJson(res, 401, { error: 'Incorrect admin key.' });
+    }
+    adminLoginAttempts.delete(ip);
+    setAdminCookie(req, res, makeAdminToken());
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/logout' && req.method === 'POST') {
+    clearAdminCookie(req, res);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/admin/stats' && req.method === 'GET') {
+    if (!ADMIN_KEY) {
+      return sendJson(res, 503, { error: 'ADMIN_KEY is not configured.' });
+    }
+    if (!isAdminAuthorized(req)) {
+      return sendJson(res, 401, { error: 'Unauthorized' });
+    }
+    const days = Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 30));
+    const analytics = await store.getAnalytics(days);
+
+    const today = todayStr();
+    const dayList = [];
+    for (let i = days - 1; i >= 0; i--) {
+      dayList.push(new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+    }
+    const d7 = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+    const d30 = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10);
+
+    const signupsByDay = {};
+    const analysesByDay = {};
+    const gamesByDay = {};
+    const planCounts = { free: 0, plus: 0, pro: 0, promax: 0 };
+
+    let activeToday = 0;
+    let active7d = 0;
+    let active30d = 0;
+    let signupsToday = 0;
+    let signups7d = 0;
+    let signups30d = 0;
+    let totalReviews = 0;
+
+    const recentUsers = [];
+    for (const u of users) {
+      const createdDay = String(u.createdAt || '').slice(0, 10);
+      if (createdDay) {
+        signupsByDay[createdDay] = (signupsByDay[createdDay] || 0) + 1;
+        if (createdDay === today) signupsToday += 1;
+        if (createdDay >= d7) signups7d += 1;
+        if (createdDay >= d30) signups30d += 1;
+      }
+      const planId = PLANS[u.plan] ? u.plan : 'free';
+      planCounts[planId] += 1;
+      totalReviews += Number(u.totalReviews) || 0;
+
+      const loginDays = Array.isArray(u.streak?.loginDays) ? u.streak.loginDays : [];
+      const analysisDays = u.analysisStreak?.history ? Object.keys(u.analysisStreak.history) : [];
+      const allActive = [...loginDays, ...analysisDays];
+      const lastActive = allActive.length ? allActive.sort().slice(-1)[0] : createdDay || null;
+
+      if (lastActive === today) activeToday += 1;
+      if (lastActive && lastActive >= d7) active7d += 1;
+      if (lastActive && lastActive >= d30) active30d += 1;
+
+      recentUsers.push({
+        username: u.username,
+        emailMasked: maskEmail(u.email),
+        plan: planId,
+        createdAt: u.createdAt || null,
+        lastActive,
+        streak: u.streak?.current || 0,
+        analyzed: u.analysisStreak?.totalAnalyzed || 0,
+        reviews: u.totalReviews || 0,
+        xp: u.xp || 0,
+        level: getLevelInfo(u.xp || 0).name,
+      });
+    }
+    recentUsers.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    for (const a of savedAnalyses) {
+      const day = String(a.createdAt || a.updatedAt || '').slice(0, 10);
+      if (day) analysesByDay[day] = (analysesByDay[day] || 0) + 1;
+    }
+    for (const g of savedGames) {
+      const day = String(g.createdAt || '').slice(0, 10);
+      if (day) gamesByDay[day] = (gamesByDay[day] || 0) + 1;
+    }
+
+    let visitors7d = 0;
+    let views7d = 0;
+    let views30d = 0;
+    let visitors30d = 0;
+    let bestDay = { day: null, pageViews: 0, uniqueVisitors: 0 };
+
+    const series = dayList.map((day) => {
+      const pv = analytics.byDay[day]?.pageViews || 0;
+      const uv = analytics.byDay[day]?.uniqueVisitors || 0;
+      if (day >= d7) { visitors7d += uv; views7d += pv; }
+      if (day >= d30) { visitors30d += uv; views30d += pv; }
+      if (uv > bestDay.uniqueVisitors || (uv === bestDay.uniqueVisitors && pv > bestDay.pageViews)) {
+        bestDay = { day, pageViews: pv, uniqueVisitors: uv };
+      }
+      return {
+        day,
+        pageViews: pv,
+        uniqueVisitors: uv,
+        signups: signupsByDay[day] || 0,
+        analyses: analysesByDay[day] || 0,
+        games: gamesByDay[day] || 0,
+      };
+    });
+
+    const todayRow = analytics.byDay[today] || { pageViews: 0, uniqueVisitors: 0 };
+
+    return sendJson(res, 200, {
+      generatedAt: new Date().toISOString(),
+      storage: storageMeta.mode,
+      persistent: storageMeta.persistent,
+      uptimeSeconds: Math.round(process.uptime()),
+      days,
+      live: {
+        activeNow: countActiveNow(),
+        onlineSockets: wss.clients.size,
+        activeRooms: rooms.size,
+      },
+      totals: {
+        accounts: users.length,
+        activeToday,
+        active7d,
+        active30d,
+        signupsToday,
+        signups7d,
+        signups30d,
+        visitorsToday: todayRow.uniqueVisitors,
+        visitors7d,
+        visitors30d,
+        visitorsAllTime: analytics.uniqueVisitorsAllTime,
+        pageViewsToday: todayRow.pageViews,
+        pageViews7d: views7d,
+        pageViews30d: views30d,
+        pageViewsAllTime: analytics.totalPageViews,
+        savedAnalyses: savedAnalyses.length,
+        totalReviews,
+        playedGames: savedGames.length,
+        activeSessions: Object.values(sessions).filter((s) => s.expiresAt > Date.now()).length,
+      },
+      bestDay,
+      planCounts,
+      series,
+      recentUsers: recentUsers.slice(0, 50),
+    });
+  }
+
+  return sendJson(res, 404, { error: 'Unknown admin endpoint' });
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -903,9 +1172,23 @@ const server = http.createServer((req, res) => {
       persistent: storageMeta.persistent,
     });
   }
-  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/account/')) return handleAuth(req, res, url);
-  if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games') || url.pathname.startsWith('/api/streak/')) return handleUserData(req, res, url);
+  if (url.pathname === '/admin') {
+    res.writeHead(302, { Location: '/admin.html' });
+    return res.end();
+  }
+  if (url.pathname.startsWith('/api/admin/')) return handleAdmin(req, res, url);
+  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/account/')) {
+    const ua = String(req.headers['user-agent'] || '');
+    if (ua && !BOT_RE.test(ua)) recordActiveVisitor(makeVisitorHash(req));
+    return handleAuth(req, res, url);
+  }
+  if (url.pathname.startsWith('/api/analyses') || url.pathname.startsWith('/api/games') || url.pathname.startsWith('/api/streak/')) {
+    const ua = String(req.headers['user-agent'] || '');
+    if (ua && !BOT_RE.test(ua)) recordActiveVisitor(makeVisitorHash(req));
+    return handleUserData(req, res, url);
+  }
   if (url.pathname.startsWith('/api/uscf/')) return handleUscf(url, res);
+  trackPageVisit(req, url.pathname);
   serveStatic(url, res);
 });
 
